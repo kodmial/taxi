@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 
 class TestHostingWorkflowTest extends TestCase
 {
@@ -71,6 +72,58 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringNotContainsString('if: always()', $steps['Keep test hosting alive for requested duration']);
     }
 
+    public function test_workflow_yaml_parses_and_all_shell_blocks_pass_syntax_check(): void
+    {
+        $workflowPath = $this->root.'/.github/workflows/test-hosting.yml';
+        $parse = new Process([
+            'ruby',
+            '-ryaml',
+            '-rjson',
+            '-e',
+            'puts JSON.generate(YAML.load_file(ARGV[0]))',
+            $workflowPath,
+        ]);
+        $parse->mustRun();
+
+        $workflow = json_decode($parse->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame('Temporary test hosting', $workflow['name']);
+        $this->assertSame('ubuntu-latest', $workflow['jobs']['host']['runs-on']);
+        $steps = $workflow['jobs']['host']['steps'];
+        $this->assertSame([
+            'Validate duration input',
+            'Checkout',
+            'Setup PHP',
+            'Setup Node.js',
+            'Install PHP dependencies',
+            'Install Node dependencies',
+            'Build frontend',
+            'Generate APP_KEY if missing',
+            'Prepare ephemeral SQLite database',
+            'Start Cloudflare quick tunnel',
+            'Start Laravel application',
+            'Verify public URL',
+            'Publish test hosting URL',
+            'Upload tunnel URL artifact',
+            'Keep test hosting alive for requested duration',
+            'Stop tunnel and remove ephemeral database',
+        ], array_column($steps, 'name'));
+
+        $checked = 0;
+        foreach ($steps as $step) {
+            if (! isset($step['run'])) {
+                continue;
+            }
+
+            $syntax = new Process(['bash', '-n']);
+            $syntax->setInput($step['run']);
+            $syntax->mustRun();
+            $checked++;
+        }
+
+        $this->assertGreaterThanOrEqual(10, $checked);
+    }
+
     public function test_workflow_steps_file_is_published_while_hosting_job_is_still_running(): void
     {
         $workflow = $this->read('.github/workflows/test-hosting.yml');
@@ -101,6 +154,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('php artisan serve --host=127.0.0.1 --port=8000', $workflow);
         $this->assertStringContainsString('cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate', $workflow);
         $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', $workflow);
+        $this->assertStringContainsString('curl -fsSL --connect-timeout 10 --max-time 120 --retry 3 --retry-delay 2', $workflow);
         $this->assertStringContainsString('https://[a-z0-9-]+\.trycloudflare\.com', $workflow);
         $this->assertStringContainsString("grep -Ev '^https://api\\.trycloudflare\\.com$'", $workflow);
         $this->assertStringContainsString('Timed out waiting for cloudflared to publish a public URL', $workflow);
