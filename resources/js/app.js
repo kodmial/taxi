@@ -1,3 +1,5 @@
+import { initMapElements } from './yandex-maps.js';
+
 const sheetSelector = '[data-sheet]';
 
 const lastFocusedElements = new WeakMap();
@@ -152,3 +154,5 @@ document.querySelectorAll(sheetSelector).forEach((sheet) => {
         }
     }
 });
+
+void initMapElements(document);

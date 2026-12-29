@@ -36,6 +36,10 @@
             </div>
         </x-card>
 
+        <x-card padding="sm">
+            <x-map height="h-64" />
+        </x-card>
+
         <x-card id="how-it-works" padding="lg">
             <h2 class="text-lg font-semibold">{{ __('Ready for the road') }}</h2>
             <p class="mt-2 text-sm text-taxi-muted">
