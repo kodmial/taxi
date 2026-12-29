@@ -96,30 +96,27 @@ class TestHostingConfigurationTest extends TestCase
 
     public function test_trusted_proxy_configuration_loads_from_dotenv_after_application_bootstrap(): void
     {
-        $envPath = dirname(__DIR__, 2).'/.env.testing';
-        $previous = file_exists($envPath) ? file_get_contents($envPath) : null;
-        file_put_contents($envPath, "TRUSTED_PROXIES=127.0.0.1\n");
+        $environmentDirectory = sys_get_temp_dir().'/taxi-env-'.bin2hex(random_bytes(8));
+        mkdir($environmentDirectory, 0700, true);
+        file_put_contents($environmentDirectory.'/.env.testing', "TRUSTED_PROXIES=127.0.0.1\n");
 
         try {
-            $result = $this->handleThroughHttpKernel(null);
+            $result = $this->handleThroughHttpKernel(null, $environmentDirectory);
 
             $this->assertSame(200, $result['status']);
             $this->assertTrue($result['secure']);
             $this->assertSame('demo.trycloudflare.com', $result['host']);
             $this->assertSame('https://demo.trycloudflare.com', $result['url']);
         } finally {
-            if ($previous === null) {
-                @unlink($envPath);
-            } else {
-                file_put_contents($envPath, $previous);
-            }
+            @unlink($environmentDirectory.'/.env.testing');
+            @rmdir($environmentDirectory);
         }
     }
 
     /**
      * @return array{status: int, secure: bool, host: string, url: string}
      */
-    private function handleThroughHttpKernel(?string $trustedProxies): array
+    private function handleThroughHttpKernel(?string $trustedProxies, ?string $environmentPath = null): array
     {
         $root = dirname(__DIR__, 2);
         $bootstrap = var_export($root.'/bootstrap/app.php', true);
@@ -127,11 +124,14 @@ class TestHostingConfigurationTest extends TestCase
         $clearTrustedProxies = $trustedProxies === null
             ? "putenv('TRUSTED_PROXIES');\nunset(\$_ENV['TRUSTED_PROXIES'], \$_SERVER['TRUSTED_PROXIES']);\n"
             : '';
+        $useEnvironmentPath = $environmentPath === null
+            ? ''
+            : '$app->useEnvironmentPath('.var_export($environmentPath, true).");\n";
 
         $script = <<<PHP
 {$clearTrustedProxies}require {$autoload};
 \$app = require {$bootstrap};
-\$kernel = \$app->make(Illuminate\\Contracts\\Http\\Kernel::class);
+{$useEnvironmentPath}\$kernel = \$app->make(Illuminate\\Contracts\\Http\\Kernel::class);
 \$request = Illuminate\\Http\\Request::create('/up', 'GET', [], [], [], [
     'REMOTE_ADDR' => '127.0.0.1',
     'HTTP_HOST' => '127.0.0.1:8000',
