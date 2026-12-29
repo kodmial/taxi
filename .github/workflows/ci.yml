@@ -20,10 +20,16 @@ jobs:
       auto_detect: 'false'
       php_version: '8.4'
       node_version: '20'
+      php_coverage: pcov
       php_extensions: mbstring, pdo_sqlite, sqlite3, intl, bcmath, zip, gd
       # Fork and Dependabot PRs get a read-only token; gate them by the job check.
       publish_status: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'false' || 'true' }}
       dispatch_repair: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'false' || 'true' }}
+      artifact_name: continuum-coverage-reports
+      artifact_paths: |
+        coverage/php/clover.xml
+        coverage/php/html
+        coverage/js
       prepare_command: |
         if [ -f composer.json ]; then
           composer install --prefer-dist --no-interaction --no-progress
@@ -41,7 +47,16 @@ jobs:
         fi
       test_command: |
         if [ -f composer.json ]; then
-          php artisan test
+          set +e
+          mkdir -p storage/logs coverage/php coverage/js
+          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html 2>&1 | tee storage/logs/phpunit.log
+          php_status=${PIPESTATUS[0]}
+          npm run test:coverage 2>&1 | tee storage/logs/vitest.log
+          npm_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$php_status" -ne 0 ] || [ "$npm_status" -ne 0 ]; then
+            exit 1
+          fi
         else
           echo "bootstrap pending"
         fi
@@ -63,7 +78,7 @@ jobs:
         with:
           php-version: '8.4'
           extensions: mbstring, pdo_sqlite, sqlite3, intl, bcmath, zip, gd
-          coverage: none
+          coverage: pcov
           tools: composer:v2
 
       - name: Cache Composer downloads
@@ -98,9 +113,15 @@ jobs:
       - name: Run tests on SQLite
         shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p storage/logs
-          php artisan test 2>&1 | tee storage/logs/phpunit.log
+          set -uo pipefail
+          mkdir -p storage/logs coverage/php coverage/js
+          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html 2>&1 | tee storage/logs/phpunit.log
+          php_status=${PIPESTATUS[0]}
+          npm run test:coverage 2>&1 | tee storage/logs/vitest.log
+          npm_status=${PIPESTATUS[0]}
+          if [ "$php_status" -ne 0 ] || [ "$npm_status" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Upload CI artifacts
         if: always()
@@ -109,7 +130,11 @@ jobs:
           name: laravel-ci-artifacts
           path: |
             storage/logs/phpunit.log
+            storage/logs/vitest.log
             storage/logs/laravel.log
             public/build
+            coverage/php/clover.xml
+            coverage/php/html
+            coverage/js
           if-no-files-found: ignore
           retention-days: 7
