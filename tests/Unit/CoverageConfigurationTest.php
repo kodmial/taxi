@@ -19,7 +19,7 @@ class CoverageConfigurationTest extends TestCase
         $ci = $this->read('.github/workflows/ci.yml');
 
         $this->assertStringContainsString('php_coverage: pcov', $ci);
-        $this->assertStringContainsString('coverage: pcov', $ci);
+        $this->assertMatchesRegularExpression('/^\s+coverage: pcov$/m', $ci);
         $this->assertStringContainsString(
             'php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html',
             $ci
