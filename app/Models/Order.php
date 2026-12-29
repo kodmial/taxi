@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\OrderStatus;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -44,6 +45,18 @@ class Order extends Model
             'destination_lng' => 'float',
             'status' => OrderStatus::class,
         ];
+    }
+
+    /**
+     * Scope the query to new orders that are not assigned to a driver.
+     *
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    public function scopeAvailableForDriver(Builder $query): Builder
+    {
+        return $query->whereNull('driver_id')
+            ->where('status', OrderStatus::New->value);
     }
 
     /**
