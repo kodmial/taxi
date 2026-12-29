@@ -25,10 +25,19 @@ class CoverageConfigurationTest extends TestCase
             $ci
         );
         $this->assertStringContainsString('npm run test:coverage', $ci);
+        $this->assertStringContainsString('name: Run PHP coverage gate', $ci);
+        $this->assertStringContainsString('id: php_coverage', $ci);
+        $this->assertStringContainsString('name: Run JS coverage gate', $ci);
+        $this->assertStringContainsString('id: js_coverage', $ci);
+        $this->assertStringContainsString('name: Verify PHP and JS coverage gates', $ci);
         $this->assertStringContainsString('if: always()', $ci);
         $this->assertStringContainsString('coverage/php/clover.xml', $ci);
         $this->assertStringContainsString('coverage/php/html', $ci);
         $this->assertStringContainsString('coverage/js', $ci);
+        $this->assertGreaterThan(
+            strpos($ci, 'name: Run JS coverage gate'),
+            strpos($ci, 'name: Upload CI artifacts')
+        );
     }
 
     public function test_ci_workflow_runs_both_gates_before_failing_and_never_uses_bash_only_pipestatus(): void
@@ -36,7 +45,7 @@ class CoverageConfigurationTest extends TestCase
         $ci = $this->read('.github/workflows/ci.yml');
 
         $this->assertStringNotContainsString('PIPESTATUS', $ci);
-        $this->assertSame(2, substr_count($ci, 'set +e'));
+        $this->assertSame(1, substr_count($ci, 'set +e'));
         $this->assertSame(2, substr_count($ci, 'php_status=$?'));
         $this->assertSame(2, substr_count($ci, 'npm_status=$?'));
         $this->assertStringContainsString(
@@ -48,6 +57,12 @@ class CoverageConfigurationTest extends TestCase
             $ci
         );
         $this->assertStringContainsString('if [ "$php_status" -ne 0 ] || [ "$npm_status" -ne 0 ]; then', $ci);
+        $this->assertSame(2, substr_count($ci, 'continue-on-error: true'));
+        $this->assertStringContainsString("steps.php_coverage.outcome != 'skipped'", $ci);
+        $this->assertStringContainsString('PHP_COVERAGE_OUTCOME: ${{ steps.php_coverage.outcome }}', $ci);
+        $this->assertStringContainsString('JS_COVERAGE_OUTCOME: ${{ steps.js_coverage.outcome }}', $ci);
+        $this->assertStringContainsString('test "$PHP_COVERAGE_OUTCOME" = "success"', $ci);
+        $this->assertStringContainsString('test "$JS_COVERAGE_OUTCOME" = "success"', $ci);
     }
 
     public function test_package_declares_matching_vitest_versions_and_scripts(): void

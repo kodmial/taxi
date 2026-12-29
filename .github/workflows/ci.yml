@@ -112,21 +112,37 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Run tests on SQLite
-        shell: bash
+      - name: Run PHP coverage gate
+        id: php_coverage
+        continue-on-error: true
         run: |
-          set -e
-          mkdir -p storage/logs coverage/php coverage/js
-          set +e
-          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1
-          php_status=$?
+          mkdir -p storage/logs coverage/php
+          php_status=0
+          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1 || php_status=$?
           cat storage/logs/phpunit.log
-          npm run test:coverage > storage/logs/vitest.log 2>&1
-          npm_status=$?
+          exit "$php_status"
+
+      - name: Run JS coverage gate
+        id: js_coverage
+        if: ${{ !cancelled() && steps.php_coverage.outcome != 'skipped' }}
+        continue-on-error: true
+        run: |
+          mkdir -p storage/logs coverage/js
+          npm_status=0
+          npm run test:coverage > storage/logs/vitest.log 2>&1 || npm_status=$?
           cat storage/logs/vitest.log
-          if [ "$php_status" -ne 0 ] || [ "$npm_status" -ne 0 ]; then
-            exit 1
-          fi
+          exit "$npm_status"
+
+      - name: Verify PHP and JS coverage gates
+        if: ${{ !cancelled() }}
+        env:
+          PHP_COVERAGE_OUTCOME: ${{ steps.php_coverage.outcome }}
+          JS_COVERAGE_OUTCOME: ${{ steps.js_coverage.outcome }}
+        run: |
+          echo "PHP coverage gate: $PHP_COVERAGE_OUTCOME"
+          echo "JS coverage gate: $JS_COVERAGE_OUTCOME"
+          test "$PHP_COVERAGE_OUTCOME" = "success"
+          test "$JS_COVERAGE_OUTCOME" = "success"
 
       - name: Upload CI artifacts
         if: always()
