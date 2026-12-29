@@ -270,6 +270,58 @@ class AuthTest extends TestCase
         $this->assertDatabaseCount('users', 0);
     }
 
+    public function test_registration_attempts_do_not_exhaust_login_limit(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'client@example.com',
+            'password' => 'secret-password',
+        ]);
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->from('/register')->post('/register', [
+                'name' => '',
+                'email' => "invalid-{$attempt}",
+                'password' => 'short',
+                'password_confirmation' => 'different',
+                'role' => 'client',
+            ])->assertRedirect('/register');
+        }
+
+        $response = $this->from('/login')->post('/login', [
+            'email' => 'client@example.com',
+            'password' => 'secret-password',
+        ]);
+
+        $response->assertRedirect('/');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_login_attempts_do_not_exhaust_registration_limit(): void
+    {
+        User::factory()->create([
+            'email' => 'client@example.com',
+            'password' => 'secret-password',
+        ]);
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->from('/login')->post('/login', [
+                'email' => 'client@example.com',
+                'password' => 'wrong-password',
+            ])->assertRedirect('/login');
+        }
+
+        $response = $this->from('/register')->post('/register', [
+            'name' => 'Fresh User',
+            'email' => 'fresh@example.com',
+            'password' => 'secret-password',
+            'password_confirmation' => 'secret-password',
+            'role' => 'driver',
+        ]);
+
+        $response->assertRedirect('/');
+        $this->assertDatabaseHas('users', ['email' => 'fresh@example.com', 'role' => 'driver']);
+    }
+
     public function test_registration_handles_concurrent_duplicate_email_constraint(): void
     {
         $duplicateInserted = false;
