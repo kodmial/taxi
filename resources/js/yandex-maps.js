@@ -227,6 +227,7 @@ function setScriptStatus(script, status) {
 function waitForScript(script, win, container, options = {}) {
     return new Promise((resolve) => {
         let settled = false;
+        let timeoutId = null;
 
         const finish = (value) => {
             if (settled) {
@@ -234,6 +235,10 @@ function waitForScript(script, win, container, options = {}) {
             }
 
             settled = true;
+
+            if (timeoutId !== null) {
+                clearTimeout(timeoutId);
+            }
 
             if (typeof script.removeEventListener === 'function') {
                 script.removeEventListener('load', onLoad);
@@ -263,6 +268,22 @@ function waitForScript(script, win, container, options = {}) {
 
             finish(null);
         }
+
+        if (win?.ymaps) {
+            finish(win.ymaps);
+
+            return;
+        }
+
+        timeoutId = setTimeout(() => {
+            setScriptStatus(script, 'error');
+
+            if (container) {
+                showMapError(container, 'load', options.loadErrorMessage ?? MAP_LOAD_ERROR_MESSAGE);
+            }
+
+            finish(null);
+        }, options.timeout ?? 15000);
 
         if (typeof script.addEventListener === 'function') {
             script.addEventListener('load', onLoad);
@@ -416,7 +437,7 @@ function normalizeMarkerInput(idOrDescriptor, maybeDescriptor) {
     return { id: `marker-${markerSequence}`, descriptor };
 }
 
-export function createMapController(map, ymaps) {
+export function createMapController(map, ymaps, container = null) {
     const markers = new Map();
 
     function addMarker(idOrDescriptor, maybeDescriptor) {
@@ -616,6 +637,20 @@ export function createMapController(map, ymaps) {
         destroy: () => {
             markers.clear();
 
+            const host = container ?? map?.container ?? null;
+
+            if (host) {
+                if (typeof host.removeAttribute === 'function') {
+                    host.removeAttribute('data-taxi-map-initialized');
+                } else if (typeof host.setAttribute === 'function') {
+                    host.setAttribute('data-taxi-map-initialized', '');
+                }
+
+                if (host.__taxiMapController === controller) {
+                    delete host.__taxiMapController;
+                }
+            }
+
             if (typeof map?.destroy === 'function') {
                 map.destroy();
 
@@ -660,7 +695,7 @@ export async function createYandexMap(options = {}) {
             }
 
             const map = new ymaps.Map(container, mapOptions);
-            const controller = createMapController(map, ymaps);
+            const controller = createMapController(map, ymaps, container);
             const markers = Array.isArray(options.markers) ? options.markers : [];
 
             for (const marker of markers) {
