@@ -19,3 +19,13 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 });
+
+Route::middleware(['auth', 'role:client'])->prefix('client')->name('client.')->group(function () {
+    Route::get('/', fn () => view('client.home'))->name('home');
+    Route::get('/{any}', fn () => view('client.home'))->where('any', '.*');
+});
+
+Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.')->group(function () {
+    Route::get('/', fn () => view('driver.home'))->name('home');
+    Route::get('/{any}', fn () => view('driver.home'))->where('any', '.*');
+});

@@ -58,7 +58,7 @@ class AuthTest extends TestCase
                 'role' => $role,
             ]);
 
-            $response->assertRedirect('/');
+            $response->assertRedirect("/{$role}");
             $response->assertSessionHasNoErrors();
 
             $user = User::query()->where('email', "{$role}@example.com")->firstOrFail();
@@ -73,7 +73,7 @@ class AuthTest extends TestCase
                 DB::table('users')->where('id', $user->id)->value('password')
             );
 
-            $this->post('/logout')->assertRedirect('/');
+            $this->post('/logout')->assertRedirect('/login');
             $this->assertGuest();
         }
 
@@ -151,14 +151,14 @@ class AuthTest extends TestCase
                 'password' => $password,
             ]);
 
-            $response->assertRedirect('/');
+            $response->assertRedirect("/{$role}");
             $response->assertSessionHasNoErrors();
             $this->assertAuthenticatedAs($user);
             $this->assertSame($role, $user->fresh()->role);
 
             $logout = $this->post('/logout');
 
-            $logout->assertRedirect('/');
+            $logout->assertRedirect('/login');
             $this->assertGuest();
         }
     }
@@ -177,7 +177,7 @@ class AuthTest extends TestCase
             'role' => 'driver',
         ]);
 
-        $response->assertRedirect('/');
+        $response->assertRedirect('/client');
         $this->assertAuthenticatedAs($user);
         $this->assertSame('client', $user->fresh()->role);
     }
@@ -292,7 +292,7 @@ class AuthTest extends TestCase
             'password' => 'secret-password',
         ]);
 
-        $response->assertRedirect('/');
+        $response->assertRedirect('/client');
         $this->assertAuthenticatedAs($user);
     }
 
@@ -318,7 +318,7 @@ class AuthTest extends TestCase
             'role' => 'driver',
         ]);
 
-        $response->assertRedirect('/');
+        $response->assertRedirect('/driver');
         $this->assertDatabaseHas('users', ['email' => 'fresh@example.com', 'role' => 'driver']);
     }
 
@@ -403,10 +403,12 @@ class AuthTest extends TestCase
 
     public function test_authenticated_users_are_redirected_away_from_guest_routes(): void
     {
-        $user = User::factory()->create();
+        foreach (['client', 'driver'] as $role) {
+            $user = User::factory()->create(['role' => $role]);
 
-        $this->actingAs($user)->get('/login')->assertRedirect('/');
-        $this->actingAs($user)->get('/register')->assertRedirect('/');
+            $this->actingAs($user)->get('/login')->assertRedirect("/{$role}");
+            $this->actingAs($user)->get('/register')->assertRedirect("/{$role}");
+        }
     }
 
     public function test_guests_are_redirected_to_login_for_logout(): void

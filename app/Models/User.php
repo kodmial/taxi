@@ -27,6 +27,14 @@ class User extends Authenticatable
     public const ROLES = [self::ROLE_CLIENT, self::ROLE_DRIVER];
 
     /**
+     * Get the path to the user's role-specific section.
+     */
+    public function homePath(): string
+    {
+        return $this->role === self::ROLE_DRIVER ? '/driver' : '/client';
+    }
+
+    /**
      * Boot the model.
      */
     protected static function booted(): void
