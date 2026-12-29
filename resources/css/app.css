@@ -2,8 +2,242 @@
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
 
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Yandex.Taxi inspired palette */
+    --color-taxi-yellow: #fce000;
+    --color-taxi-yellow-hover: #f2d600;
+    --color-taxi-yellow-active: #e6cc00;
+    --color-taxi-yellow-soft: #fff8cc;
+    --color-taxi-ink: #1b1b1b;
+    --color-taxi-muted: #6b7280;
+    --color-taxi-surface: #ffffff;
+    --color-taxi-background: #f5f5f3;
+    --color-taxi-border: #e7e7e2;
+    --color-taxi-success: #0f9d58;
+    --color-taxi-danger: #e53935;
+    --color-taxi-warning: #f59e0b;
+
+    --radius-control: 0.875rem;
+    --radius-card: 1rem;
+    --radius-sheet: 1.5rem;
+
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
+    --shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.16);
+
+    --spacing-touch: 44px;
+    --ease-taxi: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/*
+ * Safe-area helpers for notched mobile devices. `viewport-fit=cover` is set
+ * in the base layout so these values are non-zero on iOS devices.
+ */
+@utility safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+}
+
+@utility safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@utility safe-left {
+    padding-left: env(safe-area-inset-left, 0px);
+}
+
+@utility safe-right {
+    padding-right: env(safe-area-inset-right, 0px);
+}
+
+@utility safe-x {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+}
+
+@utility pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+}
+
+@utility pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@utility pl-safe {
+    padding-left: env(safe-area-inset-left, 0px);
+}
+
+@utility pr-safe {
+    padding-right: env(safe-area-inset-right, 0px);
+}
+
+@utility touch-target {
+    min-height: 44px;
+    min-width: 44px;
+}
+
+@layer base {
+    :root {
+        --safe-area-top: env(safe-area-inset-top, 0px);
+        --safe-area-right: env(safe-area-inset-right, 0px);
+        --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-area-left: env(safe-area-inset-left, 0px);
+    }
+
+    html {
+        min-width: 320px;
+        overflow-x: hidden;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+    }
+
+    body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        overflow-x: hidden;
+        overscroll-behavior-x: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    @supports (overflow: clip) {
+        html,
+        body {
+            overflow-x: clip;
+        }
+    }
+
+    *,
+    *::before,
+    *::after {
+        box-sizing: border-box;
+    }
+
+    img,
+    svg,
+    video,
+    canvas {
+        max-width: 100%;
+        height: auto;
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+        font: inherit;
+    }
+
+    button,
+    [role='button'],
+    input:not([type='hidden']),
+    select,
+    textarea {
+        min-height: 44px;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-taxi-ink);
+        outline-offset: 2px;
+    }
+}
+
+@layer components {
+    .page-shell {
+        width: 100%;
+        max-width: 32rem;
+        margin-inline: auto;
+    }
+
+    .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 44px;
+        min-width: 44px;
+        border-radius: var(--radius-control);
+        font-weight: 600;
+        line-height: 1.25;
+        text-align: center;
+        transition:
+            background-color 150ms var(--ease-taxi),
+            color 150ms var(--ease-taxi),
+            border-color 150ms var(--ease-taxi),
+            transform 150ms var(--ease-taxi);
+    }
+
+    .btn:active:not(:disabled) {
+        transform: scale(0.98);
+    }
+
+    .btn:disabled,
+    .btn[aria-disabled='true'] {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    .card {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        border-radius: var(--radius-card);
+        background-color: var(--color-taxi-surface);
+        box-shadow: var(--shadow-card);
+    }
+
+    .bottom-sheet {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        width: 100%;
+        max-width: 100vw;
+    }
+
+    .bottom-sheet__panel {
+        border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+        background-color: var(--color-taxi-surface);
+        box-shadow: var(--shadow-sheet);
+        max-height: 90dvh;
+    }
+
+    .skip-link {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 100;
+        transform: translateY(-120%);
+        border-radius: 0 0 var(--radius-control) 0;
+        background-color: var(--color-taxi-ink);
+        color: #ffffff;
+        padding: 0.75rem 1rem;
+        min-height: 44px;
+    }
+
+    .skip-link:focus {
+        transform: translateY(0);
+    }
+
+    .app-header {
+        background-color: var(--color-taxi-yellow);
+        color: var(--color-taxi-ink);
+    }
+
+    body[data-role='driver'] .app-header {
+        background-color: var(--color-taxi-ink);
+        color: #ffffff;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }

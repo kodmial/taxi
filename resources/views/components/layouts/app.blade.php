@@ -1,0 +1,95 @@
+@props([
+    'title' => null,
+    'role' => 'passenger',
+    'themeColor' => '#FCE000',
+])
+
+@php
+    $appName = config('app.name', 'Taxi');
+    $resolvedTitle = trim((string) ($title ?? $__env->yieldContent('title')));
+    $pageTitle = $resolvedTitle !== '' ? $resolvedTitle.' — '.$appName : $appName;
+    $normalizedRole = strtolower(trim((string) $role));
+    $resolvedRole = preg_match('/^[a-z0-9_-]+$/', $normalizedRole) === 1 ? $normalizedRole : 'passenger';
+
+    $headerFromSlot = $header ?? $attributes->get('header');
+    $headerFromSection = trim($__env->yieldContent('header'));
+    $hasCustomHeader = $headerFromSlot !== null || $headerFromSection !== '';
+    $showHeader = $hasCustomHeader || $resolvedTitle !== '';
+
+    $flashMessages = [
+        'success' => session('success'),
+        'status' => session('status'),
+        'info' => session('info'),
+        'warning' => session('warning'),
+        'error' => session('error'),
+    ];
+    $hasFlashMessages = collect($flashMessages)->contains(fn ($message) => filled($message));
+    $hasValidationErrors = ($errors ?? null) instanceof \Illuminate\Support\ViewErrorBag && $errors->any();
+@endphp
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="{{ $themeColor }}">
+    <meta name="color-scheme" content="light">
+    <meta name="format-detection" content="telephone=no">
+
+    <title>{{ $pageTitle }}</title>
+
+    @fonts
+
+    @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
+        @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @endif
+</head>
+<body
+    {{ $attributes->except('header')->merge([
+        'data-role' => $resolvedRole,
+        'class' => 'app-shell min-h-dvh min-w-0 overflow-x-hidden bg-taxi-background font-sans text-taxi-ink antialiased',
+    ]) }}
+>
+    <a href="#main-content" class="skip-link">
+        {{ __('Skip to content') }}
+    </a>
+
+    <div class="page-shell flex min-h-dvh w-full flex-col safe-x">
+        @if ($showHeader)
+            <header class="app-header sticky top-0 z-40 w-full border-b border-black/5 safe-top" data-layout-header>
+                <div class="mx-auto flex min-h-14 w-full max-w-lg items-center gap-3 px-4 py-2">
+                    @if ($hasCustomHeader)
+                        <div class="flex min-w-0 flex-1 items-center gap-3">
+                            @if ($headerFromSlot !== null)
+                                {{ $headerFromSlot }}
+                            @else
+                                {!! $headerFromSection !!}
+                            @endif
+                        </div>
+                    @else
+                        <h1 class="min-w-0 flex-1 truncate text-lg font-semibold">{{ $resolvedTitle }}</h1>
+                    @endif
+                </div>
+            </header>
+        @endif
+
+        <main id="main-content" class="app-main min-w-0 flex-1 px-4 pt-4 pb-safe" tabindex="-1">
+            @if ($hasFlashMessages || $hasValidationErrors)
+                <div class="mb-4 space-y-3" aria-label="{{ __('Notifications') }}">
+                    @foreach ($flashMessages as $type => $message)
+                        @if (filled($message))
+                            <x-flash :type="$type === 'status' ? 'info' : $type" :message="$message" />
+                        @endif
+                    @endforeach
+
+
+                    <x-errors />
+                </div>
+            @endif
+
+            {{ $slot ?? '' }}
+            @yield('content')
+        </main>
+    </div>
+</body>
+</html>
