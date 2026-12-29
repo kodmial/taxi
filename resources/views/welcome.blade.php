@@ -2,9 +2,20 @@
     <x-slot:header>
         <div class="flex w-full min-w-0 items-center justify-between gap-3">
             <span class="text-xl font-bold tracking-tight">{{ __('Taxi') }}</span>
-            <span class="shrink-0 rounded-full bg-taxi-ink px-3 py-1 text-xs font-semibold text-white">
-                {{ __('Passenger') }}
-            </span>
+            <div class="flex shrink-0 items-center gap-2">
+                @auth
+                    <span class="rounded-full bg-taxi-ink px-3 py-1 text-xs font-semibold text-white" data-user-role="{{ auth()->user()->role }}">
+                        {{ auth()->user()->role === 'driver' ? __('Driver') : __('Passenger') }}
+                    </span>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <x-button type="submit" variant="secondary" size="sm">{{ __('Log out') }}</x-button>
+                    </form>
+                @else
+                    <x-button as="a" href="{{ route('login') }}" variant="secondary" size="sm">{{ __('Log in') }}</x-button>
+                    <x-button as="a" href="{{ route('register') }}" size="sm">{{ __('Register') }}</x-button>
+                @endauth
+            </div>
         </div>
     </x-slot:header>
 
