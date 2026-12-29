@@ -9,6 +9,7 @@
     $sheetId = $id ?: 'sheet-'.\Illuminate\Support\Str::uuid();
     $titleId = $sheetId.'-title';
     $isOpen = (bool) $open;
+    $hasFooter = isset($footer);
 @endphp
 
 <div
@@ -25,7 +26,7 @@
 >
     <div @if ($dismissible) data-sheet-close @endif class="absolute inset-0 h-full w-full bg-black/40" aria-hidden="true"></div>
 
-    <div class="bottom-sheet__panel absolute inset-x-0 bottom-0 mx-auto flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-sheet bg-taxi-surface shadow-sheet safe-bottom">
+    <div class="bottom-sheet__panel absolute inset-x-0 bottom-0 mx-auto flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-sheet bg-taxi-surface shadow-sheet {{ $hasFooter ? '' : 'safe-bottom' }}">
         <div class="flex shrink-0 justify-center pt-2 pb-1">
             <span class="h-1.5 w-10 rounded-full bg-neutral-300" aria-hidden="true"></span>
         </div>
@@ -55,10 +56,10 @@
             {{ $slot }}
         </div>
 
-        @isset($footer)
+        @if ($hasFooter)
             <div class="shrink-0 border-t border-taxi-border px-4 py-3 safe-bottom">
                 {{ $footer }}
             </div>
-        @endisset
+        @endif
     </div>
 </div>

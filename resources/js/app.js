@@ -1,6 +1,6 @@
 const sheetSelector = '[data-sheet]';
 
-let lastFocusedElement = null;
+const lastFocusedElements = new WeakMap();
 
 function focusableElements(container) {
     return Array.from(
@@ -16,7 +16,10 @@ function setSheetOpen(sheet, open) {
     }
 
     if (open) {
-        lastFocusedElement = document.activeElement;
+        if (sheet.hidden) {
+            lastFocusedElements.set(sheet, document.activeElement);
+        }
+
         sheet.hidden = false;
         sheet.classList.remove('hidden');
         sheet.setAttribute('aria-hidden', 'false');
@@ -37,7 +40,15 @@ function setSheetOpen(sheet, open) {
             document.body.classList.remove('overflow-hidden');
         }
 
-        if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+        const lastFocusedElement = lastFocusedElements.get(sheet);
+        lastFocusedElements.delete(sheet);
+
+        if (
+            lastFocusedElement &&
+            typeof lastFocusedElement.focus === 'function' &&
+            lastFocusedElement.isConnected &&
+            !lastFocusedElement.closest('[hidden]')
+        ) {
             lastFocusedElement.focus();
         }
     }
@@ -106,11 +117,15 @@ document.addEventListener('keydown', (event) => {
 
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
+    const activeElement = document.activeElement;
 
-    if (event.shiftKey && document.activeElement === first) {
+    if (!openSheet.contains(activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && activeElement === first) {
         event.preventDefault();
         last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && activeElement === last) {
         event.preventDefault();
         first.focus();
     }
@@ -122,5 +137,12 @@ document.querySelectorAll(sheetSelector).forEach((sheet) => {
 
     if (isOpen) {
         document.body.classList.add('overflow-hidden');
+
+        const focusable = focusableElements(sheet);
+        if (focusable.length > 0) {
+            focusable[0].focus();
+        } else {
+            sheet.focus();
+        }
     }
 });
