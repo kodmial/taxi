@@ -102,6 +102,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate', $workflow);
         $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', $workflow);
         $this->assertStringContainsString('https://[a-z0-9-]+\.trycloudflare\.com', $workflow);
+        $this->assertStringContainsString("grep -Ev '^https://api\\.trycloudflare\\.com$'", $workflow);
         $this->assertStringContainsString('Timed out waiting for cloudflared to publish a public URL', $workflow);
         $this->assertStringContainsString('echo "APP_URL=$url" >> "$GITHUB_ENV"', $workflow);
         $this->assertStringContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);

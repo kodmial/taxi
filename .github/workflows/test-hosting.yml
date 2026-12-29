@@ -122,14 +122,21 @@ jobs:
           echo $! > "$RUNNER_TEMP/cloudflared.pid"
           url=""
           for _ in $(seq 1 60); do
-            url=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' storage/logs/cloudflared.log | head -n 1 || true)
-            if [ -n "$url" ]; then
-              break
-            fi
             if ! kill -0 "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null; then
               echo "cloudflared exited before publishing a public URL" >&2
               cat storage/logs/cloudflared.log >&2 || true
               exit 1
+            fi
+            url=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' storage/logs/cloudflared.log \
+              | grep -Ev '^https://api\.trycloudflare\.com$' \
+              | head -n 1 || true)
+            if [ -n "$url" ]; then
+              if ! kill -0 "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null; then
+                echo "cloudflared exited before publishing a public URL" >&2
+                cat storage/logs/cloudflared.log >&2 || true
+                exit 1
+              fi
+              break
             fi
             sleep 2
           done
