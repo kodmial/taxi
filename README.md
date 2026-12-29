@@ -22,6 +22,28 @@ npm run build
 
 Add your Yandex Maps API key to `YANDEX_MAPS_API_KEY` in `.env` when needed.
 
+## Yandex Maps
+
+The reusable map module consists of the `x-map` Blade component and
+`resources/js/yandex-maps.js`. The component reads the API key from
+`config('services.yandex_maps.key')` (`YANDEX_MAPS_API_KEY`); the JS loader can
+also fall back to `VITE_YANDEX_MAPS_API_KEY`. When no key is configured, the
+component and loader render an accessible configuration error instead of
+failing.
+
+```blade
+<x-map
+    id="ride-map"
+    :center="[55.751244, 37.618423]"
+    :zoom="14"
+    :markers="[['id' => 'driver-1', 'coords' => [55.751244, 37.618423]]]"
+/>
+```
+
+The module exports `loadYandexMaps`, `createYandexMap`, `initMapElements`, and
+the fixed controller API `addMarker`, `updateMarker`, `removeMarker`, and
+`centerMap` (also available as controller methods).
+
 ## Development
 
 ```sh

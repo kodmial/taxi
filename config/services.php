@@ -37,6 +37,9 @@ return [
 
     'yandex_maps' => [
         'key' => env('YANDEX_MAPS_API_KEY'),
+        'lang' => env('YANDEX_MAPS_LANG', 'ru_RU'),
+        'default_center' => [55.751244, 37.618423],
+        'default_zoom' => 14,
     ],
 
 ];

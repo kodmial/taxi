@@ -1,0 +1,863 @@
+export const YANDEX_MAPS_SCRIPT_ID = 'yandex-maps-api';
+export const YANDEX_MAPS_API_BASE_URL = 'https://api-maps.yandex.ru/2.1/';
+export const MAP_CONFIGURATION_ERROR_MESSAGE =
+    'Yandex Maps API key is not configured. Set YANDEX_MAPS_API_KEY in .env.';
+export const MAP_LOAD_ERROR_MESSAGE = 'Failed to load the Yandex Maps API.';
+export const MAP_INITIALIZATION_ERROR_MESSAGE = 'Failed to initialize the Yandex Map.';
+
+const DEFAULT_CENTER = [55.751244, 37.618423];
+const DEFAULT_ZOOM = 14;
+
+let markerSequence = 0;
+
+function isObject(value) {
+    return value !== null && typeof value === 'object';
+}
+
+function getDocument(options = {}) {
+    if (Object.prototype.hasOwnProperty.call(options, 'document')) {
+        return options.document;
+    }
+
+    return typeof globalThis.document !== 'undefined' ? globalThis.document : null;
+}
+
+function getWindow(options = {}) {
+    if (Object.prototype.hasOwnProperty.call(options, 'window')) {
+        return options.window;
+    }
+
+    return typeof globalThis.window !== 'undefined' ? globalThis.window : null;
+}
+
+function readEnvKey() {
+    try {
+        if (typeof import.meta !== 'undefined' && import.meta.env) {
+            const key = import.meta.env.VITE_YANDEX_MAPS_API_KEY;
+
+            return typeof key === 'string' ? key.trim() : '';
+        }
+    } catch {
+        return '';
+    }
+
+    return '';
+}
+
+function cleanKey(value) {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function resolveContainer(container, doc) {
+    if (!container) {
+        return null;
+    }
+
+    if (typeof container === 'string') {
+        if (!doc || typeof doc.querySelector !== 'function') {
+            return null;
+        }
+
+        return doc.querySelector(container);
+    }
+
+    return container;
+}
+
+function toFiniteNumber(value) {
+    const number = Number(value);
+
+    return Number.isFinite(number) ? number : null;
+}
+
+function parseCoordinates(value) {
+    let candidate = value;
+
+    if (typeof candidate === 'string') {
+        const trimmed = candidate.trim();
+
+        if (trimmed === '') {
+            return null;
+        }
+
+        try {
+            candidate = JSON.parse(trimmed);
+        } catch {
+            return null;
+        }
+    }
+
+    if (isObject(candidate) && !Array.isArray(candidate)) {
+        const lat = candidate.lat ?? candidate.latitude;
+        const lng = candidate.lng ?? candidate.lon ?? candidate.longitude;
+        candidate = [lat, lng];
+    }
+
+    if (Array.isArray(candidate) && candidate.length >= 2) {
+        const lat = toFiniteNumber(candidate[0]);
+        const lng = toFiniteNumber(candidate[1]);
+
+        if (lat !== null && lng !== null) {
+            return [lat, lng];
+        }
+    }
+
+    return null;
+}
+
+export function normalizeCenter(value, fallback = DEFAULT_CENTER) {
+    return parseCoordinates(value) ?? [...fallback];
+}
+
+function normalizeZoom(value, fallback = DEFAULT_ZOOM) {
+    const number = toFiniteNumber(value);
+
+    return number === null ? fallback : number;
+}
+
+function showMapError(container, code, message) {
+    const doc = container?.ownerDocument ?? getDocument({});
+    const element = resolveContainer(container, doc);
+
+    if (!element || !doc || typeof doc.createElement !== 'function') {
+        return null;
+    }
+
+    if (typeof element.querySelector === 'function') {
+        const existing = element.querySelector(`[data-map-error="${code}"]`);
+
+        if (existing) {
+            existing.textContent = message;
+
+            return existing;
+        }
+    }
+
+    const error = doc.createElement('div');
+    error.setAttribute('role', 'alert');
+    error.setAttribute('data-map-error', code);
+    error.setAttribute('class', 'rounded-card border border-taxi-danger/30 bg-red-50 px-4 py-3 text-sm text-red-900');
+    error.textContent = message;
+
+    if (typeof element.replaceChildren === 'function') {
+        element.replaceChildren(error);
+    } else if (typeof element.appendChild === 'function') {
+        if (typeof element.removeChild === 'function') {
+            while (element.firstChild) {
+                element.removeChild(element.firstChild);
+            }
+        }
+
+        element.appendChild(error);
+    }
+
+    return error;
+}
+
+export function showMapConfigurationError(container, message = MAP_CONFIGURATION_ERROR_MESSAGE) {
+    return showMapError(container, 'configuration', message);
+}
+
+export function resolveYandexMapsKey(input = {}) {
+    const options = typeof input === 'string' ? { key: input } : input || {};
+    const explicit = cleanKey(options.key) || cleanKey(options.apiKey) || cleanKey(options.yandexMapsKey);
+
+    if (explicit) {
+        return explicit;
+    }
+
+    const envKey = readEnvKey();
+    if (envKey) {
+        return envKey;
+    }
+
+    const doc = getDocument(options);
+    const meta =
+        doc && typeof doc.querySelector === 'function'
+            ? doc.querySelector('meta[name="yandex-maps-api-key"]')
+            : null;
+    const metaKey = cleanKey(meta?.getAttribute?.('content') ?? meta?.content);
+
+    if (metaKey) {
+        return metaKey;
+    }
+
+    const win = getWindow(options);
+
+    return cleanKey(win?.__YANDEX_MAPS_API_KEY__ ?? win?.YANDEX_MAPS_API_KEY);
+}
+
+export function buildYandexMapsScriptUrl(key, lang = 'ru_RU') {
+    const params = `apikey=${encodeURIComponent(key)}&lang=${encodeURIComponent(lang || 'ru_RU')}`;
+
+    return `${YANDEX_MAPS_API_BASE_URL}?${params}`;
+}
+
+function findExistingScript(doc) {
+    if (!doc) {
+        return null;
+    }
+
+    if (typeof doc.getElementById === 'function') {
+        const byId = doc.getElementById(YANDEX_MAPS_SCRIPT_ID);
+
+        if (byId) {
+            return byId;
+        }
+    }
+
+    if (typeof doc.querySelector === 'function') {
+        return (
+            doc.querySelector('script[data-yandex-maps-api]') ||
+            doc.querySelector(`#${YANDEX_MAPS_SCRIPT_ID}`)
+        );
+    }
+
+    return null;
+}
+
+function readScriptStatus(script) {
+    return script?.getAttribute?.('data-yandex-maps-status') || script?.dataset?.yandexMapsStatus || '';
+}
+
+function setScriptStatus(script, status) {
+    script?.setAttribute?.('data-yandex-maps-status', status);
+}
+
+function waitForScript(script, win, container, options = {}) {
+    return new Promise((resolve) => {
+        let settled = false;
+
+        const finish = (value) => {
+            if (settled) {
+                return;
+            }
+
+            settled = true;
+
+            if (typeof script.removeEventListener === 'function') {
+                script.removeEventListener('load', onLoad);
+                script.removeEventListener('error', onError);
+            }
+
+            resolve(value);
+        };
+
+        function onLoad() {
+            setScriptStatus(script, 'loaded');
+            const ymaps = win?.ymaps ?? null;
+
+            if (!ymaps && container) {
+                showMapError(container, 'load', options.loadErrorMessage ?? MAP_LOAD_ERROR_MESSAGE);
+            }
+
+            finish(ymaps);
+        }
+
+        function onError() {
+            setScriptStatus(script, 'error');
+
+            if (container) {
+                showMapError(container, 'load', options.loadErrorMessage ?? MAP_LOAD_ERROR_MESSAGE);
+            }
+
+            finish(null);
+        }
+
+        if (typeof script.addEventListener === 'function') {
+            script.addEventListener('load', onLoad);
+            script.addEventListener('error', onError);
+        } else {
+            finish(win?.ymaps ?? null);
+        }
+    });
+}
+
+export async function loadYandexMaps(input = {}) {
+    const options = typeof input === 'string' ? { key: input } : input || {};
+    const doc = getDocument(options);
+    const win = getWindow(options);
+    const container = resolveContainer(options.container, doc);
+    const key = resolveYandexMapsKey(options);
+
+    if (!key) {
+        showMapConfigurationError(container, options.errorMessage ?? MAP_CONFIGURATION_ERROR_MESSAGE);
+
+        return null;
+    }
+
+    if (win?.ymaps) {
+        return win.ymaps;
+    }
+
+    if (!doc || typeof doc.createElement !== 'function') {
+        showMapError(container, 'load', options.loadErrorMessage ?? MAP_LOAD_ERROR_MESSAGE);
+
+        return null;
+    }
+
+    const existingScript = findExistingScript(doc);
+
+    if (existingScript) {
+        const status = readScriptStatus(existingScript);
+
+        if (status === 'loaded') {
+            const ymaps = win?.ymaps ?? null;
+
+            if (!ymaps) {
+                showMapError(container, 'load', options.loadErrorMessage ?? MAP_LOAD_ERROR_MESSAGE);
+            }
+
+            return ymaps;
+        }
+
+        if (status === 'error') {
+            showMapError(container, 'load', options.loadErrorMessage ?? MAP_LOAD_ERROR_MESSAGE);
+
+            return null;
+        }
+
+        return waitForScript(existingScript, win, container, options);
+    }
+
+    const parent = doc.head || doc.body || doc.documentElement || null;
+
+    if (!parent || typeof parent.appendChild !== 'function') {
+        showMapError(container, 'load', options.loadErrorMessage ?? MAP_LOAD_ERROR_MESSAGE);
+
+        return null;
+    }
+
+    const script = doc.createElement('script');
+    script.id = YANDEX_MAPS_SCRIPT_ID;
+    script.setAttribute?.('id', YANDEX_MAPS_SCRIPT_ID);
+    script.setAttribute?.('data-yandex-maps-api', 'true');
+    script.setAttribute?.('data-yandex-maps-status', 'loading');
+    script.async = true;
+
+    const src = buildYandexMapsScriptUrl(key, options.lang);
+    script.src = src;
+    script.setAttribute?.('src', src);
+
+    const pending = waitForScript(script, win, container, options);
+    parent.appendChild(script);
+
+    return pending;
+}
+
+function markerCoordinates(descriptor) {
+    const direct = parseCoordinates(
+        descriptor.coords ?? descriptor.coordinates ?? descriptor.position ?? null,
+    );
+
+    if (direct) {
+        return direct;
+    }
+
+    if (descriptor.lat !== undefined || descriptor.latitude !== undefined) {
+        return parseCoordinates({
+            lat: descriptor.lat ?? descriptor.latitude,
+            lng: descriptor.lng ?? descriptor.lon ?? descriptor.longitude,
+        });
+    }
+
+    return null;
+}
+
+const PROPERTY_KEYS = [
+    'balloonContent',
+    'balloonContentHeader',
+    'balloonContentBody',
+    'balloonContentFooter',
+    'hintContent',
+    'iconContent',
+];
+
+function extractProperties(descriptor) {
+    const properties = isObject(descriptor?.properties) ? { ...descriptor.properties } : {};
+
+    for (const key of PROPERTY_KEYS) {
+        if (descriptor?.[key] !== undefined && properties[key] === undefined) {
+            properties[key] = descriptor[key];
+        }
+    }
+
+    return properties;
+}
+
+function extractOptions(descriptor) {
+    const options = isObject(descriptor?.options) ? { ...descriptor.options } : {};
+
+    if (descriptor?.preset !== undefined && options.preset === undefined) {
+        options.preset = descriptor.preset;
+    }
+
+    return options;
+}
+
+function normalizeMarkerInput(idOrDescriptor, maybeDescriptor) {
+    if (typeof idOrDescriptor === 'string' || typeof idOrDescriptor === 'number') {
+        return {
+            id: String(idOrDescriptor),
+            descriptor: isObject(maybeDescriptor) ? { ...maybeDescriptor } : {},
+        };
+    }
+
+    const descriptor = isObject(idOrDescriptor) ? { ...idOrDescriptor } : {};
+    const rawId = descriptor.id;
+
+    if (rawId !== undefined && rawId !== null && String(rawId).trim() !== '') {
+        return { id: String(rawId), descriptor };
+    }
+
+    markerSequence += 1;
+
+    return { id: `marker-${markerSequence}`, descriptor };
+}
+
+export function createMapController(map, ymaps) {
+    const markers = new Map();
+
+    function addMarker(idOrDescriptor, maybeDescriptor) {
+        const { id, descriptor } = normalizeMarkerInput(idOrDescriptor, maybeDescriptor);
+
+        if (markers.has(id)) {
+            return updateMarker(id, descriptor) ? id : null;
+        }
+
+        const coords = markerCoordinates(descriptor);
+        if (!coords) {
+            return null;
+        }
+
+        if (!ymaps || typeof ymaps.Placemark !== 'function') {
+            return null;
+        }
+
+        const properties = extractProperties(descriptor);
+        const options = extractOptions(descriptor);
+        let placemark;
+
+        try {
+            placemark = new ymaps.Placemark(coords, properties, options);
+            map?.geoObjects?.add?.(placemark);
+        } catch {
+            return null;
+        }
+
+        markers.set(id, { id, placemark, properties, options, coords });
+
+        return id;
+    }
+
+    function updateMarker(id, changes = {}) {
+        const key = String(id);
+        const existing = markers.get(key);
+
+        if (!existing || !isObject(changes)) {
+            return false;
+        }
+
+        const coordsProvided =
+            changes.coords !== undefined ||
+            changes.coordinates !== undefined ||
+            changes.position !== undefined ||
+            changes.lat !== undefined ||
+            changes.latitude !== undefined;
+        const nextCoords = coordsProvided ? markerCoordinates(changes) : null;
+
+        if (coordsProvided && !nextCoords) {
+            return false;
+        }
+
+        const incomingProperties = extractProperties(changes);
+        const incomingOptions = extractOptions(changes);
+        const propertiesChanged = Object.keys(incomingProperties).length > 0;
+        const optionsChanged = Object.keys(incomingOptions).length > 0;
+
+        if (nextCoords) {
+            const geometry = existing.placemark?.geometry;
+
+            if (geometry && typeof geometry.setCoordinates === 'function') {
+                geometry.setCoordinates(nextCoords);
+                existing.coords = nextCoords;
+            } else {
+                if (!ymaps || typeof ymaps.Placemark !== 'function') {
+                    return false;
+                }
+
+                const mergedProperties = { ...existing.properties, ...incomingProperties };
+                const mergedOptions = { ...existing.options, ...incomingOptions };
+
+                try {
+                    const replacement = new ymaps.Placemark(nextCoords, mergedProperties, mergedOptions);
+                    map?.geoObjects?.remove?.(existing.placemark);
+                    map?.geoObjects?.add?.(replacement);
+                    existing.placemark = replacement;
+                    existing.coords = nextCoords;
+                    existing.properties = mergedProperties;
+                    existing.options = mergedOptions;
+
+                    return true;
+                } catch {
+                    return false;
+                }
+            }
+        }
+
+        if (propertiesChanged) {
+            Object.assign(existing.properties, incomingProperties);
+            const placemarkProperties = existing.placemark?.properties;
+
+            if (placemarkProperties && typeof placemarkProperties.set === 'function') {
+                for (const [name, value] of Object.entries(incomingProperties)) {
+                    placemarkProperties.set(name, value);
+                }
+            } else if (placemarkProperties && typeof placemarkProperties.setAll === 'function') {
+                placemarkProperties.setAll(existing.properties);
+            }
+        }
+
+        if (optionsChanged) {
+            Object.assign(existing.options, incomingOptions);
+            const placemarkOptions = existing.placemark?.options;
+
+            if (placemarkOptions && typeof placemarkOptions.set === 'function') {
+                for (const [name, value] of Object.entries(incomingOptions)) {
+                    placemarkOptions.set(name, value);
+                }
+            }
+        }
+
+        return true;
+    }
+
+    function removeMarker(id) {
+        const key = String(id);
+        const existing = markers.get(key);
+
+        if (!existing) {
+            return false;
+        }
+
+        try {
+            map?.geoObjects?.remove?.(existing.placemark);
+        } catch {
+            return false;
+        }
+
+        markers.delete(key);
+
+        return true;
+    }
+
+    function centerMap(center, zoom) {
+        const coords = parseCoordinates(center);
+
+        if (!coords) {
+            return false;
+        }
+
+        const normalizedZoom = zoom === undefined || zoom === null ? null : toFiniteNumber(zoom);
+
+        try {
+            if (typeof map?.setCenter === 'function') {
+                if (normalizedZoom !== null) {
+                    map.setCenter(coords, normalizedZoom);
+                } else {
+                    map.setCenter(coords);
+                }
+
+                return true;
+            }
+
+            if (typeof map?.panTo === 'function') {
+                if (normalizedZoom !== null) {
+                    map.panTo(coords, { zoom: normalizedZoom });
+                } else {
+                    map.panTo(coords);
+                }
+
+                return true;
+            }
+        } catch {
+            return false;
+        }
+
+        return false;
+    }
+
+    const controller = {
+        map,
+        ymaps,
+        addMarker,
+        updateMarker,
+        removeMarker,
+        centerMap,
+        setCenter: centerMap,
+        getMap: () => map,
+        getMarker: (id) => markers.get(String(id)) ?? null,
+        hasMarker: (id) => markers.has(String(id)),
+        getMarkers: () => Array.from(markers.values()),
+        destroy: () => {
+            markers.clear();
+
+            if (typeof map?.destroy === 'function') {
+                map.destroy();
+
+                return true;
+            }
+
+            return false;
+        },
+    };
+
+    return controller;
+}
+
+export async function createYandexMap(options = {}) {
+    const doc = getDocument(options);
+    const container = resolveContainer(options.container, doc);
+
+    if (!container) {
+        return null;
+    }
+
+    const key = resolveYandexMapsKey(options);
+
+    if (!key) {
+        showMapConfigurationError(container, options.errorMessage ?? MAP_CONFIGURATION_ERROR_MESSAGE);
+
+        return null;
+    }
+
+    const ymaps =
+        options.ymaps ??
+        (await loadYandexMaps({
+            ...options,
+            key,
+            container,
+        }));
+
+    if (!ymaps) {
+        return null;
+    }
+
+    const initializeMap = () => {
+        try {
+            const mapOptions = {
+                center: normalizeCenter(options.center),
+                zoom: normalizeZoom(options.zoom),
+            };
+
+            if (Array.isArray(options.controls)) {
+                mapOptions.controls = options.controls;
+            }
+
+            const map = new ymaps.Map(container, mapOptions);
+            const controller = createMapController(map, ymaps);
+            const markers = Array.isArray(options.markers) ? options.markers : [];
+
+            for (const marker of markers) {
+                if (Array.isArray(marker) && marker.length === 2 && typeof marker[0] === 'string') {
+                    controller.addMarker(marker[0], marker[1]);
+                } else if (isObject(marker)) {
+                    controller.addMarker(marker);
+                }
+            }
+
+            return controller;
+        } catch {
+            showMapError(
+                container,
+                'initialization',
+                options.initializationErrorMessage ?? MAP_INITIALIZATION_ERROR_MESSAGE,
+            );
+
+            return null;
+        }
+    };
+
+    return new Promise((resolve) => {
+        let settled = false;
+
+        const finish = (value) => {
+            if (settled) {
+                return;
+            }
+
+            settled = true;
+            resolve(value);
+        };
+
+        const fail = () => {
+            if (settled) {
+                return;
+            }
+
+            settled = true;
+            showMapError(
+                container,
+                'initialization',
+                options.initializationErrorMessage ?? MAP_INITIALIZATION_ERROR_MESSAGE,
+            );
+            resolve(null);
+        };
+
+        const run = () => {
+            if (!settled) {
+                finish(initializeMap());
+            }
+        };
+
+        if (typeof ymaps.ready === 'function') {
+            try {
+                const ready = ymaps.ready(run);
+
+                if (ready && typeof ready.then === 'function') {
+                    ready.then(run, fail);
+                }
+            } catch {
+                fail();
+            }
+
+            return;
+        }
+
+        run();
+    });
+}
+
+function readAttribute(element, name) {
+    if (typeof element?.getAttribute === 'function') {
+        const value = element.getAttribute(name);
+
+        if (value !== null && value !== undefined) {
+            return value;
+        }
+    }
+
+    if (element?.dataset) {
+        const camelCaseName = name
+            .replace(/^data-/, '')
+            .replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+
+        if (element.dataset[camelCaseName] !== undefined) {
+            return element.dataset[camelCaseName];
+        }
+    }
+
+    return '';
+}
+
+function parseJsonAttribute(value, fallback) {
+    if (value !== null && typeof value === 'object') {
+        return value;
+    }
+
+    if (typeof value !== 'string' || value.trim() === '') {
+        return fallback;
+    }
+
+    try {
+        return JSON.parse(value);
+    } catch {
+        return fallback;
+    }
+}
+
+function parseNumberAttribute(value, fallback) {
+    if (value === null || value === undefined || value === '') {
+        return fallback;
+    }
+
+    const parsed = toFiniteNumber(value);
+
+    return parsed === null ? fallback : parsed;
+}
+
+export async function initMapElements(root = null, options = {}) {
+    const doc =
+        root && typeof root.querySelectorAll === 'function' ? root : getDocument(options);
+
+    if (!doc || typeof doc.querySelectorAll !== 'function') {
+        return [];
+    }
+
+    const elements = Array.from(doc.querySelectorAll('[data-taxi-map]'));
+
+    return Promise.all(
+        elements.map(async (element) => {
+            if (element.getAttribute?.('data-taxi-map-initialized') === 'true') {
+                return element.__taxiMapController ?? null;
+            }
+
+            const rawKey = readAttribute(element, 'data-map-key');
+            const rawCenter = readAttribute(element, 'data-map-center');
+            const rawZoom = readAttribute(element, 'data-map-zoom');
+            const rawLang = readAttribute(element, 'data-map-lang');
+            const rawMarkers = readAttribute(element, 'data-map-markers');
+            const center =
+                rawCenter === ''
+                    ? options.center
+                    : parseJsonAttribute(rawCenter, options.center);
+            const zoom =
+                rawZoom === ''
+                    ? options.zoom
+                    : parseNumberAttribute(rawZoom, options.zoom);
+            const parsedMarkers =
+                rawMarkers === ''
+                    ? options.markers
+                    : parseJsonAttribute(rawMarkers, []);
+            const markers = Array.isArray(parsedMarkers) ? parsedMarkers : [];
+            const controller = await createYandexMap({
+                ...options,
+                container: element,
+                key: rawKey || options.key,
+                lang: rawLang || options.lang,
+                center,
+                zoom,
+                markers,
+            });
+
+            if (controller) {
+                element.setAttribute?.('data-taxi-map-initialized', 'true');
+                element.__taxiMapController = controller;
+            }
+
+            return controller;
+        }),
+    );
+}
+
+export function addMarker(controller, idOrDescriptor, maybeDescriptor) {
+    if (!controller || typeof controller.addMarker !== 'function') {
+        return null;
+    }
+
+    return controller.addMarker(idOrDescriptor, maybeDescriptor);
+}
+
+export function updateMarker(controller, id, changes) {
+    if (!controller || typeof controller.updateMarker !== 'function') {
+        return false;
+    }
+
+    return controller.updateMarker(id, changes);
+}
+
+export function removeMarker(controller, id) {
+    if (!controller || typeof controller.removeMarker !== 'function') {
+        return false;
+    }
+
+    return controller.removeMarker(id);
+}
+
+export function centerMap(controller, center, zoom) {
+    if (!controller || typeof controller.centerMap !== 'function') {
+        return false;
+    }
+
+    return controller.centerMap(center, zoom);
+}
