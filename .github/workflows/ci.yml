@@ -20,10 +20,16 @@ jobs:
       auto_detect: 'false'
       php_version: '8.4'
       node_version: '20'
+      php_coverage: pcov
       php_extensions: mbstring, pdo_sqlite, sqlite3, intl, bcmath, zip, gd
       # Fork and Dependabot PRs get a read-only token; gate them by the job check.
       publish_status: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'false' || 'true' }}
       dispatch_repair: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'false' || 'true' }}
+      artifact_name: continuum-coverage-reports
+      artifact_paths: |
+        coverage/php/clover.xml
+        coverage/php/html
+        coverage/js
       prepare_command: |
         if [ -f composer.json ]; then
           composer install --prefer-dist --no-interaction --no-progress
@@ -41,7 +47,18 @@ jobs:
         fi
       test_command: |
         if [ -f composer.json ]; then
-          php artisan test
+          set -e
+          mkdir -p storage/logs coverage/php coverage/js
+          set +e
+          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1
+          php_status=$?
+          cat storage/logs/phpunit.log
+          npm run test:coverage > storage/logs/vitest.log 2>&1
+          npm_status=$?
+          cat storage/logs/vitest.log
+          if [ "$php_status" -ne 0 ] || [ "$npm_status" -ne 0 ]; then
+            exit 1
+          fi
         else
           echo "bootstrap pending"
         fi
@@ -63,7 +80,7 @@ jobs:
         with:
           php-version: '8.4'
           extensions: mbstring, pdo_sqlite, sqlite3, intl, bcmath, zip, gd
-          coverage: none
+          coverage: pcov
           tools: composer:v2
 
       - name: Cache Composer downloads
@@ -95,12 +112,37 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Run tests on SQLite
-        shell: bash
+      - name: Run PHP coverage gate
+        id: php_coverage
+        continue-on-error: true
         run: |
-          set -euo pipefail
-          mkdir -p storage/logs
-          php artisan test 2>&1 | tee storage/logs/phpunit.log
+          mkdir -p storage/logs coverage/php
+          php_status=0
+          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1 || php_status=$?
+          cat storage/logs/phpunit.log
+          exit "$php_status"
+
+      - name: Run JS coverage gate
+        id: js_coverage
+        if: ${{ !cancelled() && steps.php_coverage.outcome != 'skipped' }}
+        continue-on-error: true
+        run: |
+          mkdir -p storage/logs coverage/js
+          npm_status=0
+          npm run test:coverage > storage/logs/vitest.log 2>&1 || npm_status=$?
+          cat storage/logs/vitest.log
+          exit "$npm_status"
+
+      - name: Verify PHP and JS coverage gates
+        if: ${{ !cancelled() }}
+        env:
+          PHP_COVERAGE_OUTCOME: ${{ steps.php_coverage.outcome }}
+          JS_COVERAGE_OUTCOME: ${{ steps.js_coverage.outcome }}
+        run: |
+          echo "PHP coverage gate: $PHP_COVERAGE_OUTCOME"
+          echo "JS coverage gate: $JS_COVERAGE_OUTCOME"
+          test "$PHP_COVERAGE_OUTCOME" = "success"
+          test "$JS_COVERAGE_OUTCOME" = "success"
 
       - name: Upload CI artifacts
         if: always()
@@ -109,7 +151,11 @@ jobs:
           name: laravel-ci-artifacts
           path: |
             storage/logs/phpunit.log
+            storage/logs/vitest.log
             storage/logs/laravel.log
             public/build
+            coverage/php/clover.xml
+            coverage/php/html
+            coverage/js
           if-no-files-found: ignore
           retention-days: 7
