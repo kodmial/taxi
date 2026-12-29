@@ -37,9 +37,11 @@
 
 @if ($isLink)
     <a
-        @if (! $isDisabled) href="{{ $href }}" @endif
+        @if (! $isDisabled && filled($href)) href="{{ $href }}" @endif
         @if ($isDisabled) aria-disabled="true" tabindex="-1" @endif
-        {{ $attributes->merge(['class' => $classes]) }}
+        {{ $attributes->merge([
+            'class' => $classes.($isDisabled ? ' pointer-events-none' : ''),
+        ]) }}
     >{{ $slot }}</a>
 @else
     <button

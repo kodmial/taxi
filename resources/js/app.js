@@ -5,9 +5,15 @@ const lastFocusedElements = new WeakMap();
 function focusableElements(container) {
     return Array.from(
         container.querySelectorAll(
-            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
-    ).filter((element) => !element.hasAttribute('hidden'));
+    ).filter(
+        (element) =>
+            element.tabIndex >= 0 &&
+            !element.closest('[hidden], [inert]') &&
+            element.getClientRects().length > 0 &&
+            window.getComputedStyle(element).visibility !== 'hidden',
+    );
 }
 
 function setSheetOpen(sheet, open) {
