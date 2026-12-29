@@ -47,7 +47,7 @@
 <body
     {{ $attributes->except('header')->merge([
         'data-role' => $resolvedRole,
-        'class' => 'app-shell min-h-dvh min-w-0 bg-taxi-background font-sans text-taxi-ink antialiased',
+        'class' => 'app-shell min-h-dvh min-w-0 overflow-x-hidden bg-taxi-background font-sans text-taxi-ink antialiased',
     ]) }}
 >
     <a href="#main-content" class="skip-link">
