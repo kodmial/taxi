@@ -162,10 +162,13 @@ class TestHostingWorkflowTest extends TestCase
     {
         $config = $this->read('config/app.php');
         $bootstrap = $this->read('bootstrap/app.php');
+        $provider = $this->read('app/Providers/AppServiceProvider.php');
 
         $this->assertStringContainsString("'asset_url' => env('ASSET_URL'),", $config);
-        $this->assertStringContainsString("env('TRUSTED_PROXIES')", $bootstrap);
-        $this->assertStringContainsString('$middleware->trustProxies(at: trim($trustedProxies))', $bootstrap);
+        $this->assertStringContainsString("'trusted_proxies' => env('TRUSTED_PROXIES'),", $config);
+        $this->assertStringNotContainsString("env('TRUSTED_PROXIES')", $bootstrap);
+        $this->assertStringContainsString("config('app.trusted_proxies')", $provider);
+        $this->assertStringContainsString('TrustProxies::at(trim($trustedProxies))', $provider);
     }
 
     public function test_readme_documents_manual_run_url_locations_and_limitations(): void

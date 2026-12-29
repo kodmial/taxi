@@ -19,12 +19,6 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $trustedProxies = env('TRUSTED_PROXIES');
-
-        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
-            $middleware->trustProxies(at: trim($trustedProxies));
-        }
-
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
         ]);

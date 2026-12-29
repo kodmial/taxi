@@ -84,17 +84,42 @@ class TestHostingConfigurationTest extends TestCase
         $this->assertSame('127.0.0.1', $result['host']);
     }
 
+    public function test_trusted_proxy_configuration_loads_from_dotenv_after_application_bootstrap(): void
+    {
+        $envPath = dirname(__DIR__, 2).'/.env.testing';
+        $previous = file_exists($envPath) ? file_get_contents($envPath) : null;
+        file_put_contents($envPath, "TRUSTED_PROXIES=127.0.0.1\n");
+
+        try {
+            $result = $this->handleThroughHttpKernel(null);
+
+            $this->assertSame(200, $result['status']);
+            $this->assertTrue($result['secure']);
+            $this->assertSame('demo.trycloudflare.com', $result['host']);
+            $this->assertSame('https://demo.trycloudflare.com', $result['url']);
+        } finally {
+            if ($previous === null) {
+                @unlink($envPath);
+            } else {
+                file_put_contents($envPath, $previous);
+            }
+        }
+    }
+
     /**
      * @return array{status: int, secure: bool, host: string, url: string}
      */
-    private function handleThroughHttpKernel(string $trustedProxies): array
+    private function handleThroughHttpKernel(?string $trustedProxies): array
     {
         $root = dirname(__DIR__, 2);
         $bootstrap = var_export($root.'/bootstrap/app.php', true);
         $autoload = var_export($root.'/vendor/autoload.php', true);
+        $clearTrustedProxies = $trustedProxies === null
+            ? "putenv('TRUSTED_PROXIES');\nunset(\$_ENV['TRUSTED_PROXIES'], \$_SERVER['TRUSTED_PROXIES']);\n"
+            : '';
 
         $script = <<<PHP
-require {$autoload};
+{$clearTrustedProxies}require {$autoload};
 \$app = require {$bootstrap};
 \$kernel = \$app->make(Illuminate\\Contracts\\Http\\Kernel::class);
 \$request = Illuminate\\Http\\Request::create('/up', 'GET', [], [], [], [
@@ -112,13 +137,18 @@ echo json_encode([
 ]);
 PHP;
 
-        $process = new Process(['php', '-r', $script], $root, [
+        $environment = [
             'APP_ENV' => 'testing',
             'APP_KEY' => 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
             'CACHE_STORE' => 'array',
             'SESSION_DRIVER' => 'array',
-            'TRUSTED_PROXIES' => $trustedProxies,
-        ]);
+        ];
+
+        if ($trustedProxies !== null) {
+            $environment['TRUSTED_PROXIES'] = $trustedProxies;
+        }
+
+        $process = new Process(['php', '-r', $script], $root, $environment);
         $process->mustRun();
 
         $payload = $process->getOutput();
