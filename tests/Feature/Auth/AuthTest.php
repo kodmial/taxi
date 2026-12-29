@@ -163,6 +163,25 @@ class AuthTest extends TestCase
         }
     }
 
+    public function test_login_redirects_to_intended_protected_page(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'client@example.com',
+            'password' => 'secret-password',
+            'role' => 'client',
+        ]);
+
+        $this->get('/client/orders')->assertRedirect('/login');
+
+        $response = $this->post('/login', [
+            'email' => 'client@example.com',
+            'password' => 'secret-password',
+        ]);
+
+        $response->assertRedirect('/client/orders');
+        $this->assertAuthenticatedAs($user);
+    }
+
     public function test_login_ignores_role_parameter_and_keeps_stored_role(): void
     {
         $user = User::factory()->create([
