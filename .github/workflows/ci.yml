@@ -47,13 +47,15 @@ jobs:
         fi
       test_command: |
         if [ -f composer.json ]; then
-          set +e
-          mkdir -p storage/logs coverage/php coverage/js
-          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html 2>&1 | tee storage/logs/phpunit.log
-          php_status=${PIPESTATUS[0]}
-          npm run test:coverage 2>&1 | tee storage/logs/vitest.log
-          npm_status=${PIPESTATUS[0]}
           set -e
+          mkdir -p storage/logs coverage/php coverage/js
+          set +e
+          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1
+          php_status=$?
+          cat storage/logs/phpunit.log
+          npm run test:coverage > storage/logs/vitest.log 2>&1
+          npm_status=$?
+          cat storage/logs/vitest.log
           if [ "$php_status" -ne 0 ] || [ "$npm_status" -ne 0 ]; then
             exit 1
           fi
@@ -113,12 +115,15 @@ jobs:
       - name: Run tests on SQLite
         shell: bash
         run: |
-          set -uo pipefail
+          set -e
           mkdir -p storage/logs coverage/php coverage/js
-          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html 2>&1 | tee storage/logs/phpunit.log
-          php_status=${PIPESTATUS[0]}
-          npm run test:coverage 2>&1 | tee storage/logs/vitest.log
-          npm_status=${PIPESTATUS[0]}
+          set +e
+          php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1
+          php_status=$?
+          cat storage/logs/phpunit.log
+          npm run test:coverage > storage/logs/vitest.log 2>&1
+          npm_status=$?
+          cat storage/logs/vitest.log
           if [ "$php_status" -ne 0 ] || [ "$npm_status" -ne 0 ]; then
             exit 1
           fi

@@ -31,6 +31,25 @@ class CoverageConfigurationTest extends TestCase
         $this->assertStringContainsString('coverage/js', $ci);
     }
 
+    public function test_ci_workflow_runs_both_gates_before_failing_and_never_uses_bash_only_pipestatus(): void
+    {
+        $ci = $this->read('.github/workflows/ci.yml');
+
+        $this->assertStringNotContainsString('PIPESTATUS', $ci);
+        $this->assertSame(2, substr_count($ci, 'set +e'));
+        $this->assertSame(2, substr_count($ci, 'php_status=$?'));
+        $this->assertSame(2, substr_count($ci, 'npm_status=$?'));
+        $this->assertStringContainsString(
+            'php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1',
+            $ci
+        );
+        $this->assertStringContainsString(
+            'npm run test:coverage > storage/logs/vitest.log 2>&1',
+            $ci
+        );
+        $this->assertStringContainsString('if [ "$php_status" -ne 0 ] || [ "$npm_status" -ne 0 ]; then', $ci);
+    }
+
     public function test_package_declares_matching_vitest_versions_and_scripts(): void
     {
         $package = $this->json('package.json');
