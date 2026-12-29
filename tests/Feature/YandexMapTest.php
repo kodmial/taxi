@@ -79,6 +79,43 @@ BLADE);
         $this->assertStringContainsString('h-72', $withJsonMarkers);
     }
 
+    public function test_map_component_renders_map_when_only_vite_key_is_configured(): void
+    {
+        $previousEnv = $_ENV['VITE_YANDEX_MAPS_API_KEY'] ?? null;
+        $previousServer = $_SERVER['VITE_YANDEX_MAPS_API_KEY'] ?? null;
+        $previousPutenv = getenv('VITE_YANDEX_MAPS_API_KEY');
+
+        $_ENV['VITE_YANDEX_MAPS_API_KEY'] = 'vite-map-key';
+        $_SERVER['VITE_YANDEX_MAPS_API_KEY'] = 'vite-map-key';
+        putenv('VITE_YANDEX_MAPS_API_KEY=vite-map-key');
+
+        try {
+            $html = Blade::render('<x-map />');
+
+            $this->assertStringContainsString('data-taxi-map', $html);
+            $this->assertStringContainsString('data-map-key="vite-map-key"', $html);
+            $this->assertStringNotContainsString('data-map-error="configuration"', $html);
+        } finally {
+            if ($previousEnv === null) {
+                unset($_ENV['VITE_YANDEX_MAPS_API_KEY']);
+            } else {
+                $_ENV['VITE_YANDEX_MAPS_API_KEY'] = $previousEnv;
+            }
+
+            if ($previousServer === null) {
+                unset($_SERVER['VITE_YANDEX_MAPS_API_KEY']);
+            } else {
+                $_SERVER['VITE_YANDEX_MAPS_API_KEY'] = $previousServer;
+            }
+
+            if ($previousPutenv === false) {
+                putenv('VITE_YANDEX_MAPS_API_KEY');
+            } else {
+                putenv('VITE_YANDEX_MAPS_API_KEY='.$previousPutenv);
+            }
+        }
+    }
+
     public function test_map_component_shows_configuration_error_when_key_is_missing(): void
     {
         $html = Blade::render('<x-map error-message="Set the map key." />');

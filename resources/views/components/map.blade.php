@@ -12,7 +12,12 @@
 @php
     $mapId = $id ?: 'taxi-map-'.\Illuminate\Support\Str::uuid();
     $configuredKey = config('services.yandex_maps.key');
+    $viteKey = env('VITE_YANDEX_MAPS_API_KEY');
     $resolvedKey = trim((string) ($apiKey ?? $configuredKey ?? ''));
+
+    if ($resolvedKey === '') {
+        $resolvedKey = trim((string) ($viteKey ?? ''));
+    }
     $resolvedCenter = $center ?? config('services.yandex_maps.default_center', [55.751244, 37.618423]);
     $resolvedZoom = $zoom ?? config('services.yandex_maps.default_zoom', 14);
     $resolvedLang = trim((string) config('services.yandex_maps.lang', 'ru_RU')) ?: 'ru_RU';
