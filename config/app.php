@@ -56,6 +56,32 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Asset URL
+    |--------------------------------------------------------------------------
+    |
+    | This URL is used by the HTML asset generator when serving assets from a
+    | different origin or temporary public tunnel. When null, the application
+    | URL is used as usual.
+    |
+    */
+
+    'asset_url' => env('ASSET_URL'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Trusted Proxies
+    |--------------------------------------------------------------------------
+    |
+    | The comma-separated list of proxy IP addresses passed to Laravel's
+    | TrustProxies middleware. This is loaded in AppServiceProvider::boot()
+    | after environment variables and configuration have been loaded.
+    |
+    */
+
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

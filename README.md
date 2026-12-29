@@ -68,3 +68,23 @@ CI runs two independent coverage gates and requires at least 80% line coverage f
 Coverage reports are written to `coverage/php/clover.xml`, `coverage/php/html`, and `coverage/js` and uploaded as CI artifacts even when a gate fails. `coverage/` is gitignored. A high score in one gate does not compensate for a low score in the other.
 
 **Definition of Done (DoD):** new or changed behavior must be covered by tests. The 80% threshold is a global aggregated CI gate, not a per-task quota.
+
+## Temporary test hosting (GitHub Actions)
+
+A manual workflow runs the whole Laravel app with a production Vite build and a
+public HTTPS URL so it can be opened from a phone or installed as a PWA. It uses
+GitHub Actions only: no VPS, SSH, GHCR, Render, or repository secrets.
+
+1. Open the repository on GitHub, go to **Actions**, select **Temporary test hosting**, and click **Run workflow**.
+2. Optionally set `duration_hours` (integer from `1` to `5`, default `4`). The job has a 350-minute timeout, leaving margin under the six-hour GitHub Actions limit.
+3. Wait for the "Publish test hosting URL" step. The URL is printed in the "Tunnel URL"/"Public URL" step logs, added to the job summary (`$GITHUB_STEP_SUMMARY`), uploaded as the `tunnel-url` artifact (`tunnel-url.txt`), and exposed as the job/workflow output `base_url` for the smoke workflow (#10).
+4. The live URL is available while the run is active through the step output, job summary, and `tunnel-url` artifact. The `base_url` job/workflow output is finalized only when the hosting job finishes, so a live smoke workflow (#10) must consume the artifact or receive the URL as an explicit input while this run is active rather than waiting for the hosting job output after cleanup.
+
+Limitations: the URL is a temporary `trycloudflare.com` quick tunnel and stops
+working when the job ends, fails, is cancelled, or reaches `duration_hours`.
+The SQLite database is created inside the job and is discarded during cleanup,
+so data is ephemeral and not shared between runs. This is a test/demo
+environment, not production. `APP_URL` and `ASSET_URL` are set dynamically to
+the tunnel origin, and `TRUSTED_PROXIES=127.0.0.1` lets Laravel honor the
+tunnel's forwarded protocol for the local cloudflared process.
+
