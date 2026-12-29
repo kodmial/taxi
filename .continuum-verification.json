@@ -1,0 +1,89 @@
+{
+  "baseline": {
+    "base_sha": "f5520330f735ce6f8853189f62cfe542e22fa5af",
+    "commands": [
+      {
+        "command": "if [ -f composer.json ]; then\n  composer install --prefer-dist --no-interaction --no-progress\n  if [ -f package.json ]; then\n    if [ -f package-lock.json ]; then npm ci; else npm install; fi\n  fi\nelse\n  echo \"bootstrap pending\"\nfi",
+        "duration_ms": 8046,
+        "exit_code": 0,
+        "name": "prepare",
+        "output_sha256": "2787ed9ad03fcef563d715e3b713fb55c01de1c3f400c9e66a99444de9952ebb",
+        "output_tail": ".\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m \u001b[32;1mDONE\u001b[39;22m\n  laravel/pao \u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m \u001b[32;1mDONE\u001b[39;22m\n  laravel/tinker \u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m \u001b[32;1mDONE\u001b[39;22m\n  nesbot/carbon \u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m \u001b[32;1mDONE\u001b[39;22m\n  nunomaduro/collision \u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m \u001b[32;1mDONE\u001b[39;22m\n  nunomaduro/termwind \u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m\u001b[90m.\u001b[39m \u001b[32;1mDONE\u001b[39;22m\n\n79 packages you are using are looking for funding.\nUse the `composer fund` command to find out more!\n\nadded 148 packages, and audited 155 packages in 3s\n\n54 packages are looking for funding\n  run `npm fund` for details\n\nfound 0 vulnerabilities\n",
+        "source": ".github/workflows/ci.yml:prepare_command"
+      },
+      {
+        "command": "if [ -f composer.json ]; then\n  if [ -f package.json ]; then npm run build; fi\nelse\n  echo \"bootstrap pending\"\nfi",
+        "duration_ms": 517,
+        "exit_code": 0,
+        "name": "build",
+        "output_sha256": "369341c46051dd22701f9d1f2f2462ca1822b2ab21e5fa155068e7e7f808b417",
+        "output_tail": "\n> build\n> vite build\n\n\u001b[36mvite v8.4.6 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\n\u001b[33m[plugin laravel:fonts] Optimized font fallbacks require the optional \"fontaine\" package. Install it, or set \"optimizedFallbacks: false\" on your fonts to disable the feature.\u001b[39m\ntransforming...\n✓ 3 modules transformed.\nrendering chunks...\ncomputing gzip size...\npublic/build/manifest.json                                      1.47 kB │ gzip: 0.33 kB\npublic/build/fonts-manifest.json                                4.84 kB │ gzip: 0.71 kB\npublic/build/assets/instrument-sans-400-normal-DRC__1Mx.woff2  16.86 kB\npublic/build/assets/instrument-sans-500-normal-Dk9ku72i.woff2  17.23 kB\npublic/build/assets/instrument-sans-600-normal-B7fBEWYG.woff2  17.40 kB\npublic/build/assets/instrument-sans-400-normal-D1W7dsQl.woff   21.24 kB\npublic/build/assets/instrument-sans-500-normal-Z6ESRlEs.woff   21.65 kB\npublic/build/assets/instrument-sans-600-normal-B9e8oLYv.woff   21.67 kB\npublic/build/assets/fonts-DJjf8b9_.css                          1.48 kB │ gzip: 0.38 kB\npublic/build/assets/app-JNj3VX_c.css                           26.26 kB │ gzip: 6.10 kB\npublic/build/assets/app-SYOlCpIB.js                             2.09 kB │ gzip: 0.87 kB\n\n\u001b[32m✓ built in 197ms\u001b[39m\n",
+        "source": ".github/workflows/ci.yml:build_command"
+      },
+      {
+        "command": "if [ -f composer.json ]; then\n  set -e\n  mkdir -p storage/logs coverage/php coverage/js\n  set +e\n  php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1\n  php_status=$?\n  cat storage/logs/phpunit.log\n  npm run test:coverage > storage/logs/vitest.log 2>&1\n  npm_status=$?\n  cat storage/logs/vitest.log\n  if [ \"$php_status\" -ne 0 ] || [ \"$npm_status\" -ne 0 ]; then\n    exit 1\n  fi\nelse\n  echo \"bootstrap pending\"\nfi",
+        "duration_ms": 657,
+        "exit_code": 1,
+        "name": "test",
+        "output_sha256": "a9905651928a36e06b8933dcafe2a8794bf810862900ec019f4f2a4bb4feebba",
+        "output_tail": "\n   ERROR  Code coverage driver not available. Did you set Xdebug's coverage mode?\n\n\n> test:coverage\n> vitest run --coverage\n\n\n\u001b[1m\u001b[30m\u001b[46m RUN \u001b[49m\u001b[39m\u001b[22m \u001b[36mv4.1.12 \u001b[39m\u001b[90m/home/runner/work/taxi/taxi\u001b[39m\n      \u001b[2mCoverage enabled with \u001b[22m\u001b[33mv8\u001b[39m\n\n \u001b[32m✓\u001b[39m resources/js/app.test.js \u001b[2m(\u001b[22m\u001b[2m10 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 5\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m1 passed\u001b[39m\u001b[22m\u001b[90m (1)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m10 passed\u001b[39m\u001b[22m\u001b[90m (10)\u001b[39m\n\u001b[2m   Start at \u001b[22m 21:10:11\n\u001b[2m   Duration \u001b[22m 165ms\u001b[2m (transform 23ms, setup 0ms, import 34ms, tests 5ms, environment 0ms)\u001b[22m\n\n\u001b[34m % \u001b[39m\u001b[2mCoverage report from \u001b[22m\u001b[33mv8\u001b[39m\n----------|---------|----------|---------|---------|-------------------\nFile      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s \n----------|---------|----------|---------|---------|-------------------\nAll files |   98.79 |    92.18 |     100 |   98.79 |                   \n app.js   |   98.79 |    92.18 |     100 |   98.79 | 149               \n----------|---------|----------|---------|---------|-------------------\n",
+        "source": ".github/workflows/ci.yml:test_command"
+      }
+    ],
+    "contract": {
+      "commands": [
+        {
+          "command": "if [ -f composer.json ]; then\n  composer install --prefer-dist --no-interaction --no-progress\n  if [ -f package.json ]; then\n    if [ -f package-lock.json ]; then npm ci; else npm install; fi\n  fi\nelse\n  echo \"bootstrap pending\"\nfi",
+          "name": "prepare",
+          "source": ".github/workflows/ci.yml:prepare_command"
+        },
+        {
+          "command": "if [ -f composer.json ]; then\n  if [ -f package.json ]; then npm run build; fi\nelse\n  echo \"bootstrap pending\"\nfi",
+          "name": "build",
+          "source": ".github/workflows/ci.yml:build_command"
+        },
+        {
+          "command": "if [ -f composer.json ]; then\n  set -e\n  mkdir -p storage/logs coverage/php coverage/js\n  set +e\n  php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1\n  php_status=$?\n  cat storage/logs/phpunit.log\n  npm run test:coverage > storage/logs/vitest.log 2>&1\n  npm_status=$?\n  cat storage/logs/vitest.log\n  if [ \"$php_status\" -ne 0 ] || [ \"$npm_status\" -ne 0 ]; then\n    exit 1\n  fi\nelse\n  echo \"bootstrap pending\"\nfi",
+          "name": "test",
+          "source": ".github/workflows/ci.yml:test_command"
+        }
+      ],
+      "errors": [],
+      "fingerprint": "08ab888afa25a2fb52faf87f95e758540b779f81bcaa15e56604010f53ee9c13",
+      "source": "ci-caller",
+      "state": "configured"
+    },
+    "environment_fingerprint": "91e7b1f40f93026cfcbdce6ff934e12d4a540803677eda6643ca0263ca39ccaf",
+    "failed_commands": [
+      "test"
+    ],
+    "head_sha": "f5520330f735ce6f8853189f62cfe542e22fa5af",
+    "phase": "baseline",
+    "recorded_at": "2026-12-29T21:10:12Z",
+    "state": "failed"
+  },
+  "contract": {
+    "commands": [
+      {
+        "command": "if [ -f composer.json ]; then\n  composer install --prefer-dist --no-interaction --no-progress\n  if [ -f package.json ]; then\n    if [ -f package-lock.json ]; then npm ci; else npm install; fi\n  fi\nelse\n  echo \"bootstrap pending\"\nfi",
+        "name": "prepare",
+        "source": ".github/workflows/ci.yml:prepare_command"
+      },
+      {
+        "command": "if [ -f composer.json ]; then\n  if [ -f package.json ]; then npm run build; fi\nelse\n  echo \"bootstrap pending\"\nfi",
+        "name": "build",
+        "source": ".github/workflows/ci.yml:build_command"
+      },
+      {
+        "command": "if [ -f composer.json ]; then\n  set -e\n  mkdir -p storage/logs coverage/php coverage/js\n  set +e\n  php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html > storage/logs/phpunit.log 2>&1\n  php_status=$?\n  cat storage/logs/phpunit.log\n  npm run test:coverage > storage/logs/vitest.log 2>&1\n  npm_status=$?\n  cat storage/logs/vitest.log\n  if [ \"$php_status\" -ne 0 ] || [ \"$npm_status\" -ne 0 ]; then\n    exit 1\n  fi\nelse\n  echo \"bootstrap pending\"\nfi",
+        "name": "test",
+        "source": ".github/workflows/ci.yml:test_command"
+      }
+    ],
+    "errors": [],
+    "fingerprint": "08ab888afa25a2fb52faf87f95e758540b779f81bcaa15e56604010f53ee9c13",
+    "source": "ci-caller",
+    "state": "configured"
+  },
+  "schema_version": 1
+}
