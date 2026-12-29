@@ -30,6 +30,60 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('value: ${{ jobs.host.outputs.base_url }}', $workflow);
     }
 
+    public function test_workflow_steps_are_structured_and_ordered_with_resolvable_ids(): void
+    {
+        $workflow = $this->read('.github/workflows/test-hosting.yml');
+
+        $this->assertMatchesRegularExpression('/^name: Temporary test hosting$/m', $workflow);
+        $this->assertMatchesRegularExpression('/^on:\n  workflow_dispatch:/m', $workflow);
+        $this->assertMatchesRegularExpression('/^permissions:\n  contents: read$/m', $workflow);
+        $this->assertMatchesRegularExpression('/^jobs:\n  host:\n/m', $workflow);
+        $this->assertMatchesRegularExpression('/^    runs-on: ubuntu-latest$/m', $workflow);
+        $this->assertMatchesRegularExpression('/^    timeout-minutes: 350$/m', $workflow);
+        $this->assertMatchesRegularExpression('/^    steps:\n      - name: Validate duration input$/m', $workflow);
+
+        $steps = $this->workflowSteps($workflow);
+        $expectedOrder = [
+            'Validate duration input',
+            'Checkout',
+            'Setup PHP',
+            'Setup Node.js',
+            'Install PHP dependencies',
+            'Install Node dependencies',
+            'Build frontend',
+            'Generate APP_KEY if missing',
+            'Prepare ephemeral SQLite database',
+            'Start Cloudflare quick tunnel',
+            'Start Laravel application',
+            'Verify public URL',
+            'Publish test hosting URL',
+            'Upload tunnel URL artifact',
+            'Keep test hosting alive for requested duration',
+            'Stop tunnel and remove ephemeral database',
+        ];
+
+        $stepNames = array_keys($steps);
+        $this->assertSame($expectedOrder, $stepNames);
+
+        $this->assertStringContainsString('        id: duration', $steps['Validate duration input']);
+        $this->assertStringContainsString('        id: tunnel', $steps['Start Cloudflare quick tunnel']);
+        $this->assertStringContainsString('if: always()', $steps['Stop tunnel and remove ephemeral database']);
+        $this->assertStringNotContainsString('if: always()', $steps['Keep test hosting alive for requested duration']);
+    }
+
+    public function test_workflow_steps_file_is_published_while_hosting_job_is_still_running(): void
+    {
+        $workflow = $this->read('.github/workflows/test-hosting.yml');
+        $steps = $this->workflowSteps($workflow);
+
+        $upload = $steps['Upload tunnel URL artifact'];
+
+        $this->assertStringContainsString('> .test-hosting/tunnel-url.txt', $steps['Publish test hosting URL']);
+        $this->assertStringContainsString('uses: actions/upload-artifact@v4', $upload);
+        $this->assertStringContainsString('path: .test-hosting/tunnel-url.txt', $upload);
+        $this->assertStringContainsString('while this run is still active', $workflow);
+    }
+
     public function test_workflow_builds_and_starts_app_and_cloudflared_tunnel(): void
     {
         $workflow = $this->read('.github/workflows/test-hosting.yml');
@@ -64,6 +118,9 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('root_status', $workflow);
         $this->assertStringContainsString('Public health check failed with HTTP $status', $workflow);
         $this->assertStringContainsString('DURATION_SECONDS', $workflow);
+        $this->assertStringContainsString('healthy=false', $workflow);
+        $this->assertStringContainsString('for _ in 1 2 3; do', $workflow);
+        $this->assertStringContainsString('sleep 15', $workflow);
         $this->assertStringContainsString('sleep 60', $workflow);
         $this->assertStringContainsString('Laravel server exited unexpectedly', $workflow);
         $this->assertStringContainsString('cloudflared tunnel exited unexpectedly', $workflow);
@@ -121,8 +178,30 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('tunnel-url', $readme);
         $this->assertStringContainsString('$GITHUB_STEP_SUMMARY', $readme);
         $this->assertStringContainsString('base_url', $readme);
+        $this->assertStringContainsString('while the run is active', $readme);
+        $this->assertStringContainsString('explicit input', $readme);
         $this->assertStringContainsString('not production', $readme);
         $this->assertStringContainsString('ephemeral', $readme);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function workflowSteps(string $workflow): array
+    {
+        preg_match_all('/^      - name: (.+)$/m', $workflow, $matches, PREG_OFFSET_CAPTURE);
+
+        $steps = [];
+        $count = count($matches[0]);
+        for ($i = 0; $i < $count; $i++) {
+            $name = trim($matches[1][$i][0]);
+            $start = $matches[0][$i][1];
+            $end = $i + 1 < $count ? $matches[0][$i + 1][1] : strlen($workflow);
+            $this->assertArrayNotHasKey($name, $steps, 'Duplicate workflow step name: '.$name);
+            $steps[$name] = substr($workflow, $start, $end - $start);
+        }
+
+        return $steps;
     }
 
     private function read(string $relativePath): string

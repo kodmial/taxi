@@ -15,6 +15,10 @@ on:
         required: false
         default: '4'
         type: string
+    # The live URL is available during the run from the tunnel step output, job
+    # summary, and tunnel-url artifact. This output is finalized only when the
+    # hosting job finishes, so a live smoke workflow must read the artifact or
+    # receive the URL as an input while this run is still active.
     outputs:
       base_url:
         description: Public HTTPS URL of the temporary test host
@@ -240,8 +244,16 @@ jobs:
               echo "cloudflared tunnel exited unexpectedly; stopping test hosting" >&2
               exit 1
             fi
-            status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE_URL/health" || true)
-            if [ "$status" != "200" ]; then
+            healthy=false
+            for _ in 1 2 3; do
+              status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE_URL/health" || true)
+              if [ "$status" = "200" ]; then
+                healthy=true
+                break
+              fi
+              sleep 15
+            done
+            if [ "$healthy" != "true" ]; then
               echo "Public health check failed with HTTP $status; stopping test hosting" >&2
               exit 1
             fi
