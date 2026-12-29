@@ -216,6 +216,95 @@ class AuthTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_login_is_rate_limited_after_five_attempts(): void
+    {
+        User::factory()->create([
+            'email' => 'client@example.com',
+            'password' => 'secret-password',
+        ]);
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $response = $this->from('/login')->post('/login', [
+                'email' => 'client@example.com',
+                'password' => 'wrong-password',
+            ]);
+
+            $response->assertRedirect('/login');
+            $response->assertSessionHasErrors('email');
+        }
+
+        $response = $this->from('/login')->post('/login', [
+            'email' => 'client@example.com',
+            'password' => 'wrong-password',
+        ]);
+
+        $response->assertStatus(429);
+        $this->assertGuest();
+    }
+
+    public function test_registration_is_rate_limited_after_ten_attempts(): void
+    {
+        for ($attempt = 1; $attempt <= 10; $attempt++) {
+            $response = $this->from('/register')->post('/register', [
+                'name' => '',
+                'email' => "invalid-{$attempt}",
+                'password' => 'short',
+                'password_confirmation' => 'different',
+                'role' => 'client',
+            ]);
+
+            $response->assertRedirect('/register');
+            $response->assertSessionHasErrors(['name', 'email', 'password']);
+        }
+
+        $response = $this->from('/register')->post('/register', [
+            'name' => 'Valid Name',
+            'email' => 'valid@example.com',
+            'password' => 'secret-password',
+            'password_confirmation' => 'secret-password',
+            'role' => 'client',
+        ]);
+
+        $response->assertStatus(429);
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_registration_handles_concurrent_duplicate_email_constraint(): void
+    {
+        $duplicateInserted = false;
+
+        User::creating(function (User $user) use (&$duplicateInserted): void {
+            if ($duplicateInserted) {
+                return;
+            }
+
+            $duplicateInserted = true;
+
+            DB::table('users')->insert([
+                'name' => 'Concurrent User',
+                'email' => $user->email,
+                'password' => 'hashed-password',
+                'role' => 'client',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        $response = $this->from('/register')->post('/register', [
+            'name' => 'Second User',
+            'email' => 'race@example.com',
+            'password' => 'secret-password',
+            'password_confirmation' => 'secret-password',
+            'role' => 'client',
+        ]);
+
+        $response->assertRedirect('/register');
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 1);
+    }
+
     public function test_role_cannot_be_changed_after_registration(): void
     {
         $user = User::factory()->create([
