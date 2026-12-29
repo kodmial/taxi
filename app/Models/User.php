@@ -9,13 +9,64 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
 
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'role'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    public const ROLE_CLIENT = 'client';
+
+    public const ROLE_DRIVER = 'driver';
+
+    /** @var array<int, string> */
+    public const ROLES = [self::ROLE_CLIENT, self::ROLE_DRIVER];
+
+    /**
+     * Boot the model.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (User $user): void {
+            if ($user->role === null || $user->role === '') {
+                $user->role = self::ROLE_CLIENT;
+            }
+
+            if (! in_array($user->role, self::ROLES, true)) {
+                throw new InvalidArgumentException('Invalid user role.');
+            }
+        });
+
+        static::updating(function (User $user): void {
+            if ($user->isDirty('role')) {
+                $user->attributes['role'] = $user->getOriginal('role');
+            }
+        });
+    }
+
+    /**
+     * Normalize the email address when it is set.
+     */
+    public function setEmailAttribute(mixed $value): void
+    {
+        $this->attributes['email'] = Str::lower(trim((string) $value));
+    }
+
+    /**
+     * Set the role only when the model is being created.
+     */
+    public function setRoleAttribute(mixed $value): void
+    {
+        if ($this->exists) {
+            return;
+        }
+
+        $this->attributes['role'] = $value;
+    }
 
     /**
      * Get the attributes that should be cast.
