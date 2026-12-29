@@ -278,16 +278,17 @@ export async function loadYandexMaps(input = {}) {
     const doc = getDocument(options);
     const win = getWindow(options);
     const container = resolveContainer(options.container, doc);
+
+    if (win?.ymaps) {
+        return win.ymaps;
+    }
+
     const key = resolveYandexMapsKey(options);
 
     if (!key) {
         showMapConfigurationError(container, options.errorMessage ?? MAP_CONFIGURATION_ERROR_MESSAGE);
 
         return null;
-    }
-
-    if (win?.ymaps) {
-        return win.ymaps;
     }
 
     if (!doc || typeof doc.createElement !== 'function') {
@@ -479,7 +480,12 @@ export function createMapController(map, ymaps) {
             const geometry = existing.placemark?.geometry;
 
             if (geometry && typeof geometry.setCoordinates === 'function') {
-                geometry.setCoordinates(nextCoords);
+                try {
+                    geometry.setCoordinates(nextCoords);
+                } catch {
+                    return false;
+                }
+
                 existing.coords = nextCoords;
             } else {
                 if (!ymaps || typeof ymaps.Placemark !== 'function') {
@@ -509,12 +515,16 @@ export function createMapController(map, ymaps) {
             Object.assign(existing.properties, incomingProperties);
             const placemarkProperties = existing.placemark?.properties;
 
-            if (placemarkProperties && typeof placemarkProperties.set === 'function') {
-                for (const [name, value] of Object.entries(incomingProperties)) {
-                    placemarkProperties.set(name, value);
+            try {
+                if (placemarkProperties && typeof placemarkProperties.set === 'function') {
+                    for (const [name, value] of Object.entries(incomingProperties)) {
+                        placemarkProperties.set(name, value);
+                    }
+                } else if (placemarkProperties && typeof placemarkProperties.setAll === 'function') {
+                    placemarkProperties.setAll(existing.properties);
                 }
-            } else if (placemarkProperties && typeof placemarkProperties.setAll === 'function') {
-                placemarkProperties.setAll(existing.properties);
+            } catch {
+                return false;
             }
         }
 
@@ -522,10 +532,14 @@ export function createMapController(map, ymaps) {
             Object.assign(existing.options, incomingOptions);
             const placemarkOptions = existing.placemark?.options;
 
-            if (placemarkOptions && typeof placemarkOptions.set === 'function') {
-                for (const [name, value] of Object.entries(incomingOptions)) {
-                    placemarkOptions.set(name, value);
+            try {
+                if (placemarkOptions && typeof placemarkOptions.set === 'function') {
+                    for (const [name, value] of Object.entries(incomingOptions)) {
+                        placemarkOptions.set(name, value);
+                    }
                 }
+            } catch {
+                return false;
             }
         }
 
@@ -623,19 +637,10 @@ export async function createYandexMap(options = {}) {
         return null;
     }
 
-    const key = resolveYandexMapsKey(options);
-
-    if (!key) {
-        showMapConfigurationError(container, options.errorMessage ?? MAP_CONFIGURATION_ERROR_MESSAGE);
-
-        return null;
-    }
-
     const ymaps =
         options.ymaps ??
         (await loadYandexMaps({
             ...options,
-            key,
             container,
         }));
 
@@ -792,40 +797,56 @@ export async function initMapElements(root = null, options = {}) {
                 return element.__taxiMapController ?? null;
             }
 
-            const rawKey = readAttribute(element, 'data-map-key');
-            const rawCenter = readAttribute(element, 'data-map-center');
-            const rawZoom = readAttribute(element, 'data-map-zoom');
-            const rawLang = readAttribute(element, 'data-map-lang');
-            const rawMarkers = readAttribute(element, 'data-map-markers');
-            const center =
-                rawCenter === ''
-                    ? options.center
-                    : parseJsonAttribute(rawCenter, options.center);
-            const zoom =
-                rawZoom === ''
-                    ? options.zoom
-                    : parseNumberAttribute(rawZoom, options.zoom);
-            const parsedMarkers =
-                rawMarkers === ''
-                    ? options.markers
-                    : parseJsonAttribute(rawMarkers, []);
-            const markers = Array.isArray(parsedMarkers) ? parsedMarkers : [];
-            const controller = await createYandexMap({
-                ...options,
-                container: element,
-                key: rawKey || options.key,
-                lang: rawLang || options.lang,
-                center,
-                zoom,
-                markers,
-            });
-
-            if (controller) {
-                element.setAttribute?.('data-taxi-map-initialized', 'true');
-                element.__taxiMapController = controller;
+            if (element.__taxiMapInitPromise) {
+                return element.__taxiMapInitPromise;
             }
 
-            return controller;
+            const initPromise = (async () => {
+                const rawKey = readAttribute(element, 'data-map-key');
+                const rawCenter = readAttribute(element, 'data-map-center');
+                const rawZoom = readAttribute(element, 'data-map-zoom');
+                const rawLang = readAttribute(element, 'data-map-lang');
+                const rawMarkers = readAttribute(element, 'data-map-markers');
+                const center =
+                    rawCenter === ''
+                        ? options.center
+                        : parseJsonAttribute(rawCenter, options.center);
+                const zoom =
+                    rawZoom === ''
+                        ? options.zoom
+                        : parseNumberAttribute(rawZoom, options.zoom);
+                const parsedMarkers =
+                    rawMarkers === ''
+                        ? options.markers
+                        : parseJsonAttribute(rawMarkers, []);
+                const markers = Array.isArray(parsedMarkers) ? parsedMarkers : [];
+                const controller = await createYandexMap({
+                    ...options,
+                    container: element,
+                    key: rawKey || options.key,
+                    lang: rawLang || options.lang,
+                    center,
+                    zoom,
+                    markers,
+                });
+
+                if (controller) {
+                    element.setAttribute?.('data-taxi-map-initialized', 'true');
+                    element.__taxiMapController = controller;
+                }
+
+                return controller;
+            })();
+
+            element.__taxiMapInitPromise = initPromise;
+
+            try {
+                return await initPromise;
+            } finally {
+                if (element.__taxiMapInitPromise === initPromise) {
+                    element.__taxiMapInitPromise = null;
+                }
+            }
         }),
     );
 }
