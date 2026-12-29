@@ -25,8 +25,15 @@ class AppServiceProvider extends ServiceProvider
     {
         $trustedProxies = config('app.trusted_proxies');
 
-        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
-            TrustProxies::at(trim($trustedProxies));
+        if (is_string($trustedProxies)) {
+            $trustedProxies = array_values(array_filter(
+                array_map('trim', explode(',', $trustedProxies)),
+                static fn (string $proxy): bool => $proxy !== '',
+            ));
+        }
+
+        if (is_array($trustedProxies) && $trustedProxies !== []) {
+            TrustProxies::at($trustedProxies);
         }
 
         Gate::policy(Order::class, OrderPolicy::class);

@@ -223,7 +223,8 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString("'trusted_proxies' => env('TRUSTED_PROXIES'),", $config);
         $this->assertStringNotContainsString("env('TRUSTED_PROXIES')", $bootstrap);
         $this->assertStringContainsString("config('app.trusted_proxies')", $provider);
-        $this->assertStringContainsString('TrustProxies::at(trim($trustedProxies))', $provider);
+        $this->assertStringContainsString("explode(',', \$trustedProxies)", $provider);
+        $this->assertStringContainsString('TrustProxies::at($trustedProxies)', $provider);
     }
 
     public function test_readme_documents_manual_run_url_locations_and_limitations(): void

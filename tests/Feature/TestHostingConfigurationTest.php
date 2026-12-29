@@ -84,6 +84,16 @@ class TestHostingConfigurationTest extends TestCase
         $this->assertSame('127.0.0.1', $result['host']);
     }
 
+    public function test_trusted_proxy_configuration_accepts_comma_separated_list(): void
+    {
+        $result = $this->handleThroughHttpKernel('127.0.0.1, 10.0.0.1');
+
+        $this->assertSame(200, $result['status']);
+        $this->assertTrue($result['secure']);
+        $this->assertSame('demo.trycloudflare.com', $result['host']);
+        $this->assertSame('https://demo.trycloudflare.com', $result['url']);
+    }
+
     public function test_trusted_proxy_configuration_loads_from_dotenv_after_application_bootstrap(): void
     {
         $envPath = dirname(__DIR__, 2).'/.env.testing';
