@@ -19,7 +19,7 @@ class InvalidOrderTransitionException extends DomainException
      */
     public function render(Request $request): Response
     {
-        if ($request->expectsJson() || $request->isJson()) {
+        if ($request->expectsJson() || $request->isJson() || $request->is('api/*')) {
             return response()->json(['message' => $this->getMessage()], 409);
         }
 
