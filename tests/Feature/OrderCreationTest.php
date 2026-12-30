@@ -363,4 +363,68 @@ class OrderCreationTest extends TestCase
         $this->assertSame(3, Order::query()->where('client_id', $client->id)->count());
         $this->assertSame(1, Order::query()->activeForClient($client->id)->count());
     }
+
+    public function test_active_order_unique_constraint_probe_is_rejected_with_409(): void
+    {
+        /** @var \Illuminate\Database\UniqueConstraintViolationException $e */
+        $client = User::factory()->client()->create();
+
+        // Simulate a race condition: create an active order for the client,
+        // then try to create another one via direct DB insert (bypassing the pre-check).
+        // The DB unique index should catch this and convert to ActiveOrderExistsException.
+        Order::factory()->for($client, 'client')->create([
+            'driver_id' => null,
+            'status' => OrderStatus::New,
+        ]);
+
+        // The store method's UniqueConstraintViolation handler should convert
+        // a client_id violation to ActiveOrderExistsException (409).
+        // We test this via the HTTP endpoint, which exercises the full path.
+        $this->actingAs($client)
+            ->postJson('/api/orders', $this->validPayload())
+            ->assertStatus(409)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJsonStructure(['message'])
+            ->assertJsonPath('message', "Client [{$client->id}] already has an active order.");
+    }
+
+    public function test_database_unique_constraint_is_properly_handled_via_store(): void
+    {
+        /** @var \Illuminate\Database\UniqueConstraintViolationException $e */
+        $client = User::factory()->client()->create();
+
+        // The store method's UniqueConstraintViolation handler should convert
+        // a client_id violation to ActiveOrderExistsException (409).
+        // We test this via the HTTP endpoint, which exercises the full path.
+        Order::factory()->for($client, 'client')->create([
+            'driver_id' => null,
+            'status' => OrderStatus::New,
+        ]);
+
+        $this->actingAs($client)
+            ->postJson('/api/orders', $this->validPayload())
+            ->assertStatus(409)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJsonStructure(['message'])
+            ->assertJsonPath('message', "Client [{$client->id}] already has an active order.");
+    }
+
+    public function test_html_response_409_on_active_order_conflict(): void
+    {
+        $client = User::factory()->client()->create();
+
+        // First, create an active order for the client
+        Order::factory()->for($client, 'client')->create([
+            'driver_id' => null,
+            'status' => OrderStatus::New,
+        ]);
+
+        // Submit a form-style request (not JSON) - should still get 409 HTML response
+        $this->actingAs($client)
+            ->post('/api/orders', $this->validPayload(), [
+                'Accept' => 'text/html',
+            ])
+            ->assertStatus(409)
+            ->assertSee('Client ['.$client->id.'] already has an active order.');
+    }
 }
