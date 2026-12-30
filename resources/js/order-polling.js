@@ -1,4 +1,4 @@
-import { redirectOnActiveOrder as redirectDriverOnActiveOrder } from './driver-home.js';
+import { redirectOnActiveOrder as redirectDriverOnActiveOrder, redirectToDriverHome } from './driver-home.js';
 import { redirectOnClientActiveOrder } from './client-home.js';
 
 export const ACTIVE_ORDER_ENDPOINT = '/api/orders/active';
@@ -701,7 +701,12 @@ export function initOrderPolling(root = typeof document !== 'undefined' ? docume
         (typeof root.matches === 'function' && root.matches('[data-client-home]') ? root : null)
         ?? root.closest?.('[data-client-home]')
         ?? queryOne(root, '[data-client-home]');
+    const driverActivePage =
+        (typeof root.matches === 'function' && root.matches('[data-driver-active-order-page]') ? root : null)
+        ?? root.closest?.('[data-driver-active-order-page]')
+        ?? queryOne(root, '[data-driver-active-order-page]');
     const originalOnUpdate = options.onUpdate;
+    const originalOnStop = options.onStop;
     const pollerOptions = {
         ...options,
         root: panel,
@@ -719,6 +724,20 @@ export function initOrderPolling(root = typeof document !== 'undefined' ? docume
         pollerOptions.onUpdate = (order) => {
             originalOnUpdate?.(order);
             redirectOnClientActiveOrder(order, options.location);
+        };
+    }
+
+    if (driverActivePage) {
+        const homeUrl = typeof driverActivePage.getAttribute === 'function'
+            ? driverActivePage.getAttribute('data-driver-home-url')
+            : null;
+
+        pollerOptions.onStop = (info) => {
+            originalOnStop?.(info);
+
+            if (info?.reason === 'empty' || info?.reason === 'terminal') {
+                redirectToDriverHome(options.location, homeUrl || undefined);
+            }
         };
     }
 

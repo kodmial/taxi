@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Order;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -100,13 +101,26 @@ class PwaDriverManifestTest extends TestCase
     {
         $driver = User::factory()->driver()->create();
 
-        foreach (['/driver', '/driver/orders/active', '/driver/profile'] as $url) {
+        foreach (['/driver', '/driver/profile'] as $url) {
             $response = $this->actingAs($driver)->get($url);
 
             $response->assertOk();
             $this->assertDriverPwaHead($response, $url);
             $this->assertNoClientPwaHead($response, $url);
         }
+
+        $client = User::factory()->client()->create();
+        Order::factory()
+            ->accepted()
+            ->for($client, 'client')
+            ->for($driver, 'driver')
+            ->create();
+
+        $response = $this->actingAs($driver)->get('/driver/orders/active');
+
+        $response->assertOk();
+        $this->assertDriverPwaHead($response, '/driver/orders/active');
+        $this->assertNoClientPwaHead($response, '/driver/orders/active');
     }
 
     public function test_auth_pages_do_not_include_a_manifest_or_ios_install_meta(): void

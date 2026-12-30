@@ -1159,3 +1159,193 @@ describe('order polling initialization', () => {
         poller.stop();
     });
 });
+
+describe('driver active order page polling', () => {
+    function createActiveHarness(responses, options = {}) {
+        const document = new FakeDocument();
+        const page = createPanel();
+        const controller = new FakeMapController();
+        page.map.__taxiMapController = controller;
+        const activePage = new FakeElement('div', {
+            attributes: {
+                'data-driver-active-order-page': '',
+                'data-driver-home-url': '/driver',
+                'data-order-poll': '',
+                'data-order-poll-state': 'idle',
+            },
+        });
+        activePage.appendChild(page.panel);
+        document.appendToBody(activePage);
+        const scheduler = createScheduler();
+        const fetchMock = vi.fn();
+
+        responses.forEach((response) => {
+            if (response instanceof Error) {
+                fetchMock.mockRejectedValueOnce(response);
+            } else if (response && response.ok !== undefined) {
+                fetchMock.mockResolvedValueOnce(response);
+            } else {
+                fetchMock.mockResolvedValueOnce(jsonResponse(200, response));
+            }
+        });
+
+        const location = { assign: vi.fn() };
+        const poller = initOrderPolling(document, {
+            location,
+            fetch: fetchMock,
+            window: null,
+            document,
+            setTimeout: scheduler.setTimeout,
+            clearTimeout: scheduler.clearTimeout,
+            ...options,
+        });
+
+        return { document, page, controller, activePage, scheduler, fetchMock, location, poller };
+    }
+
+    it('updates status, addresses and the client marker while the driver stays on the page', async () => {
+        const { page, controller, scheduler, location, poller } = createActiveHarness([
+            {
+                order: fullOrder({
+                    status: 'accepted',
+                    pickup_address: 'Pickup A',
+                    destination_address: 'Destination A',
+                    client_location: { latitude: 55.7, longitude: 37.6 },
+                }),
+            },
+            {
+                order: fullOrder({
+                    status: 'arrived',
+                    pickup_address: 'Pickup B',
+                    destination_address: 'Destination B',
+                    client_location: { latitude: 55.71, longitude: 37.61 },
+                }),
+            },
+        ]);
+
+        await scheduler.runNext();
+
+        expect(page.status.textContent).toBe('accepted');
+        expect(page.pickup.textContent).toBe('Pickup A');
+        expect(page.destination.textContent).toBe('Destination A');
+        expect(controller.markers.get(ORDER_MARKER_CLIENT_ID).coords).toEqual([55.7, 37.6]);
+        expect(location.assign).not.toHaveBeenCalled();
+        expect(poller.isRunning()).toBe(true);
+
+        await scheduler.runNext();
+
+        expect(page.status.textContent).toBe('arrived');
+        expect(page.pickup.textContent).toBe('Pickup B');
+        expect(page.destination.textContent).toBe('Destination B');
+        expect(controller.markers.get(ORDER_MARKER_CLIENT_ID).coords).toEqual([55.71, 37.61]);
+        expect(location.assign).not.toHaveBeenCalled();
+        expect(poller.isRunning()).toBe(true);
+
+        poller.stop();
+    });
+
+    it('stops polling, clears markers and redirects home when the server returns {"order": null}', async () => {
+        const stops = [];
+        const updates = [];
+        const { page, controller, activePage, scheduler, fetchMock, location, poller } = createActiveHarness([
+            { order: fullOrder({ client_location: { latitude: 55.7, longitude: 37.6 } }) },
+            { order: null },
+        ], {
+            onUpdate: (order) => updates.push(order),
+            onStop: (info) => stops.push(info),
+        });
+
+        await scheduler.runNext();
+        expect(controller.markers.size).toBeGreaterThan(0);
+        expect(location.assign).not.toHaveBeenCalled();
+
+        await scheduler.runNext();
+
+        expect(updates).toHaveLength(2);
+        expect(updates[1]).toBeNull();
+        expect(controller.markers.size).toBe(0);
+        expect(page.status.textContent).toBe('');
+        expect(page.pickup.textContent).toBe('');
+        expect(page.destination.textContent).toBe('');
+        expect(page.details.hidden).toBe(true);
+        expect(page.empty.hidden).toBe(false);
+        expect(poller.isRunning()).toBe(false);
+        expect(poller.getState()).toBe('empty');
+        expect(activePage.getAttribute('data-order-poll-state')).toBe('empty');
+        expect(scheduler.pendingCount()).toBe(0);
+        expect(stops).toHaveLength(1);
+        expect(stops[0].reason).toBe('empty');
+        expect(location.assign).toHaveBeenCalledTimes(1);
+        expect(location.assign).toHaveBeenCalledWith('/driver');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(await scheduler.runNext()).toBeNull();
+    });
+
+    it('clears existing markers, stops polling and redirects home when there is no active order', async () => {
+        const { page, controller, scheduler, fetchMock, location, poller } = createActiveHarness([
+            { order: null },
+        ]);
+        controller.markers.set(ORDER_MARKER_CLIENT_ID, { id: ORDER_MARKER_CLIENT_ID });
+        controller.markers.set(ORDER_MARKER_DRIVER_ID, { id: ORDER_MARKER_DRIVER_ID });
+
+        await scheduler.runNext();
+
+        expect(controller.markers.size).toBe(0);
+        expect(poller.isRunning()).toBe(false);
+        expect(poller.getState()).toBe('empty');
+        expect(scheduler.pendingCount()).toBe(0);
+        expect(page.empty.hidden).toBe(false);
+        expect(location.assign).toHaveBeenCalledWith('/driver');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([401, 403])('stops polling on HTTP %i without redirecting or breaking the map', async (status) => {
+        const { page, controller, activePage, scheduler, fetchMock, location, poller } = createActiveHarness([
+            jsonResponse(status, { message: 'Forbidden' }),
+        ]);
+        controller.markers.set('existing', { id: 'existing' });
+
+        await scheduler.runNext();
+
+        expect(poller.isRunning()).toBe(false);
+        expect(poller.getState()).toBe('stopped');
+        expect(activePage.getAttribute('data-order-poll-state')).toBe('stopped');
+        expect(page.error.hidden).toBe(true);
+        expect(scheduler.pendingCount()).toBe(0);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(location.assign).not.toHaveBeenCalled();
+        expect(controller.markers.size).toBe(1);
+        expect(await scheduler.runNext()).toBeNull();
+    });
+
+    it('keeps the map and markers working and retries when polling fails', async () => {
+        const { page, controller, scheduler, location, poller } = createActiveHarness([
+            { order: fullOrder({ client_location: { latitude: 55.7, longitude: 37.6 } }) },
+            new Error('offline'),
+            { order: fullOrder({ status: 'in_progress', client_location: { latitude: 55.72, longitude: 37.62 } }) },
+        ]);
+
+        await scheduler.runNext();
+        expect(controller.markers.get(ORDER_MARKER_CLIENT_ID).coords).toEqual([55.7, 37.6]);
+
+        await scheduler.runNext();
+
+        expect(page.error.hidden).toBe(false);
+        expect(page.error.textContent).toBe(ORDER_NETWORK_ERROR_MESSAGE);
+        expect(poller.isRunning()).toBe(true);
+        expect(poller.getState()).toBe('retrying');
+        expect(controller.markers.get(ORDER_MARKER_CLIENT_ID).coords).toEqual([55.7, 37.6]);
+        expect(location.assign).not.toHaveBeenCalled();
+        expect(scheduler.pendingDelays()).toEqual([2000]);
+
+        await scheduler.runNext();
+
+        expect(page.error.hidden).toBe(true);
+        expect(page.status.textContent).toBe('in_progress');
+        expect(controller.markers.get(ORDER_MARKER_CLIENT_ID).coords).toEqual([55.72, 37.62]);
+        expect(poller.isRunning()).toBe(true);
+        expect(location.assign).not.toHaveBeenCalled();
+
+        poller.stop();
+    });
+});
