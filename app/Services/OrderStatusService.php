@@ -43,8 +43,10 @@ class OrderStatusService
                 );
             }
 
-            $order->status = $to;
-            $order->save();
+            $fresh->status = $to;
+            $fresh->save();
+
+            $order->setRawAttributes($fresh->getAttributes(), true);
 
             return $order;
         });
