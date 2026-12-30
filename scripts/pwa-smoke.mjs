@@ -11,8 +11,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const SW_REQUEST_PATH = '/sw.js';
-export const PWA_SMOKE_USER_AGENT =
-    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36 TaxiSmoke/1.0';
+// Pinggy's free tunnel serves a caution page to browser User-Agents only.
+// A non-browser UA keeps that interstitial out of the headless PWA smoke while
+// still exercising service-worker registration on the public HTTPS origin.
+export const PWA_SMOKE_USER_AGENT = 'TaxiSmokePwa/1.0';
 
 export function isJavaScriptContentType(contentType) {
     const base = String(contentType ?? '').split(';', 1)[0].trim().toLowerCase();
