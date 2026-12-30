@@ -19,7 +19,7 @@ class PwaClientManifestTest extends TestCase
 
     public function test_client_manifest_file_and_endpoint_have_exact_values(): void
     {
-        $path = public_path('manifest-client.webmanifest');
+        $path = resource_path('pwa/manifest-client.webmanifest');
         $this->assertFileExists($path);
 
         $manifest = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
@@ -177,7 +177,7 @@ class PwaClientManifestTest extends TestCase
         $this->assertStringContainsString('href="/manifest-client.webmanifest"', $clientHtml);
         $this->assertStringContainsString('apple-mobile-web-app-capable" content="yes"', $clientHtml);
 
-        $manifest = json_decode((string) file_get_contents(public_path('manifest-client.webmanifest')), true, 512, JSON_THROW_ON_ERROR);
+        $manifest = json_decode((string) file_get_contents(resource_path('pwa/manifest-client.webmanifest')), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('/client', $manifest['start_url']);
         $this->assertSame('/', $manifest['scope']);
         $this->assertSame('/client', $manifest['id']);

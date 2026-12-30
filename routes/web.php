@@ -16,7 +16,7 @@ Route::get('/', function () {
 });
 
 Route::get('/manifest-client.webmanifest', function () {
-    $path = public_path('manifest-client.webmanifest');
+    $path = resource_path('pwa/manifest-client.webmanifest');
     abort_unless(is_file($path), 404);
 
     return response(file_get_contents($path), 200, [
@@ -35,7 +35,7 @@ Route::get('/icons/client/{icon}', function (string $icon) {
 
     abort_unless(isset($mimeTypes[$icon]), 404);
 
-    $path = public_path("icons/client/{$icon}");
+    $path = resource_path("pwa/icons/client/{$icon}");
     abort_unless(is_file($path), 404);
 
     return response(file_get_contents($path), 200, [
