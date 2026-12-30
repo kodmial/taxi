@@ -90,44 +90,63 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:5,1,login');
 });
 
+// Authenticated mutations and order polling GETs are throttled through the
+// named rate limiters registered in AppServiceProvider: the
+// "authenticated-mutations" (30 per user per minute) and "order-polling"
+// (120 per user per minute) limiters.
 Route::middleware('auth')->group(function () {
-    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
-    Route::put('/api/location', [LocationController::class, 'update'])->name('location.update');
-    Route::get('/api/orders/active', [OrderController::class, 'active'])->name('orders.active');
+    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout')
+        ->middleware('throttle:authenticated-mutations');
+    Route::put('/api/location', [LocationController::class, 'update'])->name('location.update')
+        ->middleware('throttle:authenticated-mutations');
+    Route::get('/api/orders/active', [OrderController::class, 'active'])->name('orders.active')
+        ->middleware('throttle:order-polling');
 });
 
 Route::middleware(['auth', 'role:client'])->post('/api/orders', [OrderController::class, 'store'])
-    ->name('orders.store');
+    ->name('orders.store')
+    ->middleware('throttle:authenticated-mutations');
 
 Route::middleware(['auth', 'role:client'])->prefix('client')->name('client.')->group(function () {
     Route::post('/orders/{order}/cancel', [OrderCancellationController::class, 'cancel'])
-        ->name('orders.cancel');
+        ->name('orders.cancel')
+        ->middleware('throttle:authenticated-mutations');
     Route::get('/', [ClientHomeController::class, 'index'])->name('home');
     Route::get('/orders/active', [ClientActiveOrderController::class, 'show'])->name('orders.active');
     Route::get('/{any}', [ClientHomeController::class, 'index'])->where('any', '.*');
 });
 
 Route::middleware(['auth', 'role:driver'])->get('/api/orders/available', [AvailableOrdersController::class, 'index'])
-    ->name('orders.available');
+    ->name('orders.available')
+    ->middleware('throttle:order-polling');
 
 Route::middleware(['auth', 'role:driver'])->post('/api/orders/{order}/accept', [OrderController::class, 'accept'])
-    ->name('orders.accept');
+    ->name('orders.accept')
+    ->middleware('throttle:authenticated-mutations');
 
 Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.')->group(function () {
     Route::post('/orders/{order}/arrive', [OrderArrivalController::class, 'arrive'])
-        ->name('orders.arrive');
+        ->name('orders.arrive')
+        ->middleware('throttle:authenticated-mutations');
     Route::post('/orders/{order}/start', [OrderStartController::class, 'start'])
-        ->name('orders.start');
+        ->name('orders.start')
+        ->middleware('throttle:authenticated-mutations');
     Route::post('/orders/{order}/complete', [OrderCompletionController::class, 'complete'])
-        ->name('orders.complete');
+        ->name('orders.complete')
+        ->middleware('throttle:authenticated-mutations');
     Route::post('/orders/{order}/cancel', [OrderCancellationController::class, 'cancel'])
-        ->name('orders.cancel');
-    Route::post('/online', [DriverOnlineController::class, 'goOnline'])->name('online');
-    Route::post('/offline', [DriverOnlineController::class, 'goOffline'])->name('offline');
+        ->name('orders.cancel')
+        ->middleware('throttle:authenticated-mutations');
+    Route::post('/online', [DriverOnlineController::class, 'goOnline'])->name('online')
+        ->middleware('throttle:authenticated-mutations');
+    Route::post('/offline', [DriverOnlineController::class, 'goOffline'])->name('offline')
+        ->middleware('throttle:authenticated-mutations');
     Route::get('/', [HomeController::class, 'index'])->name('home');
     Route::get('/orders/active', [ActiveOrderController::class, 'show'])->name('orders.active');
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
-    Route::post('/profile', [ProfileController::class, 'store'])->name('profile.store');
-    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile', [ProfileController::class, 'store'])->name('profile.store')
+        ->middleware('throttle:authenticated-mutations');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update')
+        ->middleware('throttle:authenticated-mutations');
     Route::get('/{any}', [HomeController::class, 'index'])->where('any', '.*');
 });
