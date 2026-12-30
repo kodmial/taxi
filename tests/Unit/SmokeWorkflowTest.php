@@ -82,6 +82,7 @@ class SmokeWorkflowTest extends TestCase
 
         $this->assertStringContainsString('Mozilla/5.0 (Linux; Android 14; Pixel 8)', $script);
         $this->assertStringContainsString("'User-Agent': MOBILE_USER_AGENT", $script);
+        $this->assertStringContainsString("'X-Pinggy-No-Screen': 'true'", $script);
         $this->assertStringContainsString("get('health', '/health'", $script);
         $this->assertStringContainsString("get('root', '/'", $script);
         $this->assertStringContainsString("get('login', '/login'", $script);
