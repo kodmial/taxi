@@ -181,16 +181,18 @@ jobs:
         run: |
           set -euo pipefail
           health_ok=false
-          for _ in $(seq 1 20); do
-            status=$(curl -sS -o "$RUNNER_TEMP/public-health.json" -w '%{http_code}' --max-time 20 "$BASE_URL/health" || true)
+          for _ in $(seq 1 60); do
+            status=$(curl -sS -o "$RUNNER_TEMP/public-health.json" -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
             if [ "$status" = "200" ] && php -r '$data = json_decode(file_get_contents($argv[1]), true); exit(($data["status"] ?? null) === "ok" ? 0 : 1);' "$RUNNER_TEMP/public-health.json"; then
               health_ok=true
               break
             fi
-            sleep 3
+            sleep 5
           done
           if [ "$health_ok" != "true" ]; then
-            echo "Public health check failed: GET $BASE_URL/health did not return 200 with status=ok" >&2
+            echo "Public health check failed: GET $BASE_URL/health did not return 200 with status=ok (last HTTP $status)" >&2
+            getent hosts "${BASE_URL#https://}" >&2 || true
+            tail -n 50 storage/logs/cloudflared.log >&2 || true
             cat "$RUNNER_TEMP/public-health.json" >&2 || true
             exit 1
           fi
