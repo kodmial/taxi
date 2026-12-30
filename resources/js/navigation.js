@@ -2,7 +2,6 @@ import {
     getLastPosition,
     isValidGeoCoordinates,
     startGeolocationWatch,
-    stopGeolocationWatch,
     subscribeGeolocationError,
     subscribePosition,
 } from './geo.js';
@@ -670,7 +669,6 @@ export function createRouteNavigationController(element, options = {}) {
     const subscribeSharedPosition = options.subscribePosition ?? subscribePosition;
     const subscribeSharedError = options.subscribeGeolocationError ?? subscribeGeolocationError;
     const startWatch = options.startGeolocationWatch ?? startGeolocationWatch;
-    const stopWatch = options.stopGeolocationWatch ?? stopGeolocationWatch;
     const now = typeof options.now === 'function' ? options.now : () => Date.now();
     const maxAgeMs = Number.isFinite(Number(options.maxAgeMs))
         ? Number(options.maxAgeMs)
@@ -1131,17 +1129,7 @@ export function createRouteNavigationController(element, options = {}) {
             return;
         }
 
-        const wasWatching = watching;
         watching = false;
-
-        if (wasWatching && typeof stopWatch === 'function') {
-            try {
-                stopWatch();
-            } catch {
-                // Ignore watch cleanup failures.
-            }
-        }
-
         markGeolocationFailure(error);
     }
 
@@ -1246,11 +1234,15 @@ export function createRouteNavigationController(element, options = {}) {
     const controller = {
         element,
         updateOrder(order) {
-            orderData = order && typeof order === 'object' ? order : null;
+            const hasStatus = Boolean(order)
+                && typeof order === 'object'
+                && order.status !== undefined
+                && order.status !== null;
+            orderData = hasStatus ? order : { status: '' };
 
-            if (orderData && orderData.status !== undefined && orderData.status !== null) {
+            if (hasStatus) {
                 writeAttribute(element, 'data-status', String(orderData.status));
-            } else if (!orderData) {
+            } else {
                 removeAttribute(element, 'data-status');
                 removeAttribute(element, 'data-route-status');
             }
