@@ -207,16 +207,42 @@ class DriverHomeTest extends TestCase
         }
     }
 
-    public function test_active_order_stub_page_is_available_and_hides_line_and_accept_actions(): void
+    public function test_driver_without_active_order_is_redirected_home_from_active_order_page(): void
     {
         $driver = User::factory()->driver()->create(['is_online' => true]);
+
+        $this->actingAs($driver)
+            ->get('/driver/orders/active')
+            ->assertStatus(302)
+            ->assertRedirect('/driver');
+    }
+
+    public function test_active_order_page_is_available_to_assigned_driver_and_hides_line_and_accept_actions(): void
+    {
+        config()->set('services.yandex_maps.key', 'driver-map-key');
+        $client = User::factory()->client()->create();
+        $driver = User::factory()->driver()->create(['is_online' => true]);
+
+        Order::factory()
+            ->accepted()
+            ->for($client, 'client')
+            ->for($driver, 'driver')
+            ->create([
+                'pickup_address' => 'Pickup Street, 1',
+                'destination_address' => 'Destination Avenue, 2',
+            ]);
 
         $response = $this->actingAs($driver)->get('/driver/orders/active');
 
         $response->assertOk()
             ->assertSee('data-driver-active-order-page', false)
+            ->assertSee('data-order-poll', false)
+            ->assertSee('data-order-map', false)
+            ->assertSee('data-location-track', false)
             ->assertSee('Active order')
-            ->assertSee('Active order details will appear here.')
+            ->assertSee('Pickup Street, 1')
+            ->assertSee('Destination Avenue, 2')
+            ->assertDontSee('Active order details will appear here.')
             ->assertDontSee('data-driver-online-form', false)
             ->assertDontSee('action="'.route('driver.online').'"', false)
             ->assertDontSee('action="'.route('driver.offline').'"', false)
@@ -225,7 +251,7 @@ class DriverHomeTest extends TestCase
             ->assertDontSee('Accept order');
     }
 
-    public function test_active_order_blocks_online_changes_and_following_redirect_shows_stub(): void
+    public function test_active_order_blocks_online_changes_and_following_redirect_shows_active_order(): void
     {
         $client = User::factory()->client()->create();
         $driver = User::factory()->driver()->create(['is_online' => true]);
@@ -234,14 +260,19 @@ class DriverHomeTest extends TestCase
             ->accepted()
             ->for($client, 'client')
             ->for($driver, 'driver')
-            ->create();
+            ->create([
+                'pickup_address' => 'Pickup Street, 1',
+                'destination_address' => 'Destination Avenue, 2',
+            ]);
 
         $this->actingAs($driver)
             ->followingRedirects()
             ->get('/driver')
             ->assertOk()
             ->assertSee('data-driver-active-order-page', false)
-            ->assertSee('Active order details will appear here.')
+            ->assertSee('Pickup Street, 1')
+            ->assertSee('Destination Avenue, 2')
+            ->assertDontSee('Active order details will appear here.')
             ->assertDontSee('data-driver-online-form', false);
 
         $this->actingAs($driver)

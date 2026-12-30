@@ -582,6 +582,64 @@ describe('location tracking integration', () => {
         expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([59.93, 30.33]);
     });
 
+    it('continues watchPosition and throttled PUT after moving from driver home to the active order page', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-05-01T10:00:00.000Z'));
+        const { LOCATION_MARKER_ID, initLocationTracking } = await loadLocation();
+        const homeController = createMapController();
+        const home = setup({ maps: [homeController] });
+        const fetchMock = vi.fn().mockResolvedValue(response(200, {}));
+
+        initLocationTracking(home.page.doc, {
+            geolocation: home.geo.geolocation,
+            fetch: fetchMock,
+        });
+
+        home.geo.emitPosition(55.7, 37.6);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][1].body).toBe(
+            JSON.stringify({ latitude: 55.7, longitude: 37.6 }),
+        );
+        expect(homeController.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.7, 37.6]);
+
+        home.win.dispatchEvent({ type: 'pagehide' });
+        expect(home.geo.geolocation.clearWatch).toHaveBeenCalledWith(7);
+
+        const activeController = createMapController();
+        const active = setup({ maps: [activeController] });
+
+        initLocationTracking(active.page.doc, {
+            geolocation: active.geo.geolocation,
+            fetch: fetchMock,
+        });
+
+        expect(active.geo.geolocation.watchPosition).toHaveBeenCalledTimes(1);
+
+        active.geo.emitPosition(55.71, 37.61);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls[1][1].body).toBe(
+            JSON.stringify({ latitude: 55.71, longitude: 37.61 }),
+        );
+        expect(activeController.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.71, 37.61]);
+
+        active.geo.emitPosition(55.72, 37.62);
+        await vi.advanceTimersByTimeAsync(4000);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+
+        active.geo.emitPosition(55.73, 37.63);
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(fetchMock.mock.calls[2][1].body).toBe(
+            JSON.stringify({ latitude: 55.73, longitude: 37.63 }),
+        );
+        expect(activeController.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.73, 37.63]);
+
+        active.win.dispatchEvent({ type: 'pagehide' });
+    });
+
     it('creates an error element when the page does not provide one', async () => {
         const { GEOLOCATION_DENIED_MESSAGE, initLocationTracking } = await loadLocation();
         const controller = createMapController();
