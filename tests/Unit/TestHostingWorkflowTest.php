@@ -172,9 +172,16 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('ASSET_URL: ${{ needs.publish-assets.outputs.asset_url }}', $workflow);
         $this->assertStringContainsString('ASSET_REF: ${{ needs.publish-assets.outputs.asset_ref }}', $workflow);
         $this->assertStringContainsString('php artisan serve --host=127.0.0.1 --port=8000', $workflow);
-        $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', $workflow);
+        $this->assertStringContainsString('CLOUDFLARED_VERSION: "2026.12.2"', $workflow);
+        $this->assertStringContainsString('CLOUDFLARED_SHA256: "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2"', $workflow);
+        $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64', $workflow);
+        $this->assertStringNotContainsString('releases/latest', $workflow);
+        $this->assertStringContainsString('--proto =https --tlsv1.2', $workflow);
+        $this->assertStringContainsString('echo "${CLOUDFLARED_SHA256}  $RUNNER_TEMP/cloudflared" | sha256sum -c -', $workflow);
         $this->assertStringContainsString('"$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate', $workflow);
         $this->assertStringContainsString('https://[a-z0-9-]+\.trycloudflare\.com', $workflow);
+        $this->assertStringContainsString("grep -Ev '^https://api\\.trycloudflare\\.com$'", $workflow);
+        $this->assertStringNotContainsString('https://api.trycloudflare.com', $workflow);
         $this->assertStringContainsString('Timed out waiting for Cloudflare tunnel to publish a public URL', $workflow);
         $this->assertStringContainsString('Cloudflare tunnel exited before publishing a public URL', $workflow);
         $this->assertStringContainsString('cloudflare-dns.com/dns-query?name=${host}&type=A', $workflow);
@@ -186,6 +193,57 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('falling back to Tunnelmole', $workflow);
         $this->assertStringContainsString('echo "APP_URL=$url" >> "$GITHUB_ENV"', $workflow);
         $this->assertStringNotContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);
+    }
+
+    public function test_workflow_pins_and_verifies_cloudflared_before_execution_and_excludes_api_host(): void
+    {
+        $workflow = $this->parsedWorkflow();
+        $hostEnv = $workflow['jobs']['host']['env'];
+
+        $this->assertSame('2026.12.2', $hostEnv['CLOUDFLARED_VERSION']);
+        $this->assertSame('758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2', $hostEnv['CLOUDFLARED_SHA256']);
+
+        $tunnel = $this->workflowSteps(
+            $this->read('.github/workflows/test-hosting.yml'),
+            'host'
+        )['Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback'];
+
+        $curlPos = strpos($tunnel, 'curl -fsSL --proto =https --tlsv1.2');
+        $verifyPos = strpos($tunnel, 'sha256sum -c -');
+        $chmodPos = strpos($tunnel, 'chmod +x "$RUNNER_TEMP/cloudflared"');
+
+        $this->assertNotFalse($curlPos);
+        $this->assertNotFalse($verifyPos);
+        $this->assertNotFalse($chmodPos);
+        $this->assertStringContainsString('releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64', $tunnel);
+        $this->assertStringNotContainsString('releases/latest', $tunnel);
+        $this->assertStringContainsString('rm -f "$RUNNER_TEMP/cloudflared"', $tunnel);
+        $this->assertLessThan($verifyPos, $curlPos, 'cloudflared must be downloaded before checksum verification');
+        $this->assertLessThan($chmodPos, $verifyPos, 'cloudflared checksum must be verified before chmod +x');
+
+        $base = $this->makeTempDir('taxi-tunnel-url-');
+
+        try {
+            mkdir($base.'/storage/logs', 0777, true);
+            file_put_contents($base.'/storage/logs/tunnel.log', implode("\n", [
+                'ERR failed to request https://api.trycloudflare.com/v1/tunnel',
+                'INF |  https://api.trycloudflare.com  |',
+                'INF |  https://quiet-river-demo.trycloudflare.com  |',
+            ])."\n");
+
+            preg_match('/candidate=\$\((.*?\|\| true)\)/s', $tunnel, $matches);
+            $this->assertNotEmpty($matches[1] ?? '', 'Missing tunnel URL extraction pipeline');
+
+            $process = new Process(
+                ['bash', '-c', 'candidate=$('.$matches[1].")\nprintf '%s' \"\$candidate\""],
+                $base
+            );
+            $process->mustRun();
+
+            $this->assertSame('https://quiet-river-demo.trycloudflare.com', $process->getOutput());
+        } finally {
+            $this->removeDirectory($base);
+        }
     }
 
     public function test_workflow_publishes_frontend_build_to_immutable_cdn_ref(): void

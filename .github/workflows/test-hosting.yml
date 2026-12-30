@@ -177,6 +177,8 @@ jobs:
       YANDEX_MAPS_API_KEY: ${{ secrets.YANDEX_MAPS_API_KEY }}
       ASSET_URL: ${{ needs.publish-assets.outputs.asset_url }}
       ASSET_REF: ${{ needs.publish-assets.outputs.asset_ref }}
+      CLOUDFLARED_VERSION: "2026.12.2"
+      CLOUDFLARED_SHA256: "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2"
     steps:
       - name: Validate duration input
         id: duration
@@ -251,12 +253,15 @@ jobs:
             fi
           }
 
-          if curl -fsSL --connect-timeout 10 --max-time 120 --retry 3 --retry-delay 2 \
-            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
-            -o "$RUNNER_TEMP/cloudflared"; then
+          if curl -fsSL --proto =https --tlsv1.2 \
+            --connect-timeout 10 --max-time 120 --retry 3 --retry-delay 2 \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64" \
+            -o "$RUNNER_TEMP/cloudflared" \
+            && echo "${CLOUDFLARED_SHA256}  $RUNNER_TEMP/cloudflared" | sha256sum -c -; then
             chmod +x "$RUNNER_TEMP/cloudflared"
           else
-            echo "Unable to download cloudflared; using Tunnelmole fallback" >&2
+            rm -f "$RUNNER_TEMP/cloudflared"
+            echo "Unable to download or verify cloudflared; using Tunnelmole fallback" >&2
           fi
 
           if [ -x "$RUNNER_TEMP/cloudflared" ]; then
