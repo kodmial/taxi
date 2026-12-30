@@ -1,3 +1,5 @@
+import { DRIVER_ONLINE_CHANGE_EVENT, dispatchDriverEvent } from './driver-events.js';
+
 const ONLINE = 'online';
 const OFFLINE = 'offline';
 
@@ -45,6 +47,8 @@ export function applyOnlineState(root, isOnline) {
             button.disabled = !active;
         }
     });
+
+    dispatchDriverEvent(root, DRIVER_ONLINE_CHANGE_EVENT, { isOnline: Boolean(isOnline) });
 }
 
 export function showOnlineError(root, message) {
