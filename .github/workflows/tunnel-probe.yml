@@ -220,12 +220,28 @@ jobs:
             fi
             host="${base#https://}"
             echo "URL: $base"
+            if [ "$provider" = "cloudflare" ]; then
+              echo "Waiting up to 300s for Cloudflare DNS via DoH..."
+              cf_dns=""
+              for i in $(seq 1 20); do
+                cf_dns=$(curl -fsS --max-time 20 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=${host}&type=A" || true)
+                echo "DoH poll $i: $cf_dns"
+                if printf '%s' "$cf_dns" | grep -q '"Status":0'; then
+                  break
+                fi
+                sleep 15
+              done
+              echo "--- full cloudflared log ---"
+              cat storage/logs/cloudflared.log || true
+              echo "--- end cloudflared log ---"
+            fi
             echo "getent:"; getent ahosts "$host" | head -n 8 || true
             echo "DoH cloudflare:"; curl -fsS --max-time 20 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=${host}&type=A" || true
             echo
             echo "DoH google:"; curl -fsS --max-time 20 "https://dns.google/resolve?name=${host}&type=A" || true
             echo
             body="$RUNNER_TEMP/probe/${provider}.html"
+            : > "$body"
             status=$(curl -sS -L -A "$BROWSER_UA" -o "$body" -w '%{http_code}' --connect-timeout 15 --max-time 45 "$base/" || true)
             echo "normal curl HTTP: $status size=$(wc -c < "$body" 2>/dev/null || echo 0)"
             title=$(grep -Eo '<title>[^<]*' "$body" 2>/dev/null | head -n 1 || true)
@@ -248,6 +264,7 @@ jobs:
         run: |
           set -euo pipefail
           cp "$RUNNER_TEMP/probe/providers.env" "$RUNNER_TEMP/probe/providers.txt"
+          cp storage/logs/cloudflared.log "$RUNNER_TEMP/probe/cloudflared.log"
           echo "Probe URLs:"
           cat "$RUNNER_TEMP/probe/providers.txt"
 
@@ -255,14 +272,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: probe-urls
-          path: ${{ runner.temp }}/probe/providers.txt
+          path: |
+            ${{ runner.temp }}/probe/providers.txt
+            ${{ runner.temp }}/probe/cloudflared.log
           if-no-files-found: error
 
-      - name: Keep probe alive for 20 minutes
+      - name: Keep probe alive for 15 minutes
         shell: bash
         run: |
           set -euo pipefail
-          end=$(( $(date +%s) + 1200 ))
+          end=$(( $(date +%s) + 900 ))
           while [ "$(date +%s)" -lt "$end" ]; do
             sleep 30
           done
