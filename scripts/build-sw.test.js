@@ -30,6 +30,39 @@ describe('service worker build versioning', () => {
         expect(() => composeSwVersion('2.1.0', '')).toThrow(/gitSha is required/);
     });
 
+    it('derives a unique non-git version when git is unavailable', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'taxi-sw-nogit-'));
+        const originalSwGitSha = process.env.SW_GIT_SHA;
+        const originalGithubSha = process.env.GITHUB_SHA;
+
+        delete process.env.SW_GIT_SHA;
+        delete process.env.GITHUB_SHA;
+
+        try {
+            const first = readGitShortSha(directory);
+            const second = readGitShortSha(directory);
+
+            expect(first).toMatch(/^[0-9a-f]+$/);
+            expect(second).toMatch(/^[0-9a-f]+$/);
+            expect(first).not.toBe('local');
+            expect(first).not.toBe(second);
+        } finally {
+            if (originalSwGitSha === undefined) {
+                delete process.env.SW_GIT_SHA;
+            } else {
+                process.env.SW_GIT_SHA = originalSwGitSha;
+            }
+
+            if (originalGithubSha === undefined) {
+                delete process.env.GITHUB_SHA;
+            } else {
+                process.env.GITHUB_SHA = originalGithubSha;
+            }
+
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     it('substitutes __SW_VERSION__ into the service worker and cache name', () => {
         const template = `const CACHE_NAME = 'taxi-static-${SW_VERSION_PLACEHOLDER}';`;
         const rendered = renderServiceWorker(template, '1.2.3-deadbee');

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,10 @@ const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SW_VERSION_PLACEHOLDER = '__SW_VERSION__';
 export const SW_TEMPLATE_PATH = 'resources/pwa/sw.js';
 export const SW_OUTPUT_PATH = 'public/sw.js';
+
+export function createFallbackBuildId() {
+    return `${Date.now().toString(16)}${randomBytes(4).toString('hex')}`;
+}
 
 export function readPackageVersion(rootDir = ROOT_DIR) {
     const packageJson = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf8'));
@@ -34,13 +39,9 @@ export function readGitShortSha(rootDir = ROOT_DIR) {
             stdio: ['ignore', 'pipe', 'ignore'],
         }).trim();
 
-        if (sha === '') {
-            throw new Error('git rev-parse returned an empty SHA');
-        }
-
-        return sha;
-    } catch (error) {
-        throw new Error('Unable to determine git SHA for the service worker; set SW_GIT_SHA or build from a git checkout', { cause: error });
+        return sha === '' ? createFallbackBuildId() : sha;
+    } catch {
+        return createFallbackBuildId();
     }
 }
 
