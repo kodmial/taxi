@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
     ORDER_ACCEPT_ENDPOINT_PREFIX,
+    ORDER_ACCEPT_MESSAGES,
     acceptHeaders,
     acceptOrder,
     initOrderAcceptForms,
     orderAcceptUrl,
+    refreshCsrfToken,
     showAcceptError,
     submitOrderAcceptForm,
 } from './order-accept.js';
@@ -55,6 +57,18 @@ function matchesSelector(element, selector) {
         return element.tagName === 'meta' && element.getAttribute('name') === 'csrf-token';
     }
 
+    if (selector === 'input[name="_token"]') {
+        return element.tagName === 'input' && element.getAttribute('name') === '_token';
+    }
+
+    if (selector === 'button[type="submit"]') {
+        return element.tagName === 'button' && element.getAttribute('type') === 'submit';
+    }
+
+    if (selector === 'button') {
+        return element.tagName === 'button';
+    }
+
     const attributeMatch = selector.match(/^\[([^\]]+)\]$/);
     if (attributeMatch) {
         return element.getAttribute(attributeMatch[1]) !== null;
@@ -82,22 +96,31 @@ function createPage(attributes = {}) {
         tagName: 'meta',
         attributes: { name: 'csrf-token', content: 'meta-csrf-token' },
     });
+    const tokenInput = new FakeElement({
+        tagName: 'input',
+        attributes: { name: '_token', value: 'meta-csrf-token' },
+    });
+    tokenInput.value = 'meta-csrf-token';
     const error = new FakeElement({ attributes: { 'data-order-accept-error': '' }, hidden: true });
+    const button = new FakeElement({ tagName: 'button', attributes: { type: 'submit' } });
     const form = new FakeElement({
         action: '/api/orders/42/accept',
         attributes: {
             'data-order-accept-form': '',
             'data-order-id': '42',
+            'data-error-403': 'No access to accept this order.',
             'data-error-409': 'Order already taken.',
-            'data-error-419': 'Session expired.',
+            'data-error-419': 'Session expired. Reload and try again.',
+            'data-error-422': 'Invalid accept request.',
             'data-generic-error': 'Could not accept order.',
             'data-network-error': 'Network down.',
             ...attributes,
         },
+        elements: [tokenInput, button, error],
     });
-    const root = new FakeRoot([meta, error, form]);
+    const root = new FakeRoot([meta, tokenInput, error, button, form]);
 
-    return { meta, error, form, root };
+    return { meta, tokenInput, error, button, form, root };
 }
 
 function jsonResponse(status, payload) {
@@ -421,5 +444,177 @@ describe('order acceptance form handling', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
 
         expect(location.assign).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('accept order acceptance criteria', () => {
+    it('refreshes the CSRF token from the current meta tag and shows a clear message on 419', async () => {
+        const { root, meta, tokenInput, error, form } = createPage();
+        const location = { assign: vi.fn() };
+        const fetchImpl = vi.fn(async () => {
+            meta.setAttribute('content', 'refreshed-csrf-token');
+            return jsonResponse(419, { message: 'CSRF token mismatch.' });
+        });
+
+        const result = await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl,
+            location,
+            redirect: false,
+        });
+
+        expect(result.status).toBe(419);
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+        expect(fetchImpl).toHaveBeenLastCalledWith('/api/orders/42/accept', expect.objectContaining({
+            headers: {
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': 'meta-csrf-token',
+            },
+        }));
+        expect(error.hidden).toBe(false);
+        expect(error.textContent).toBe('Session expired. Reload and try again.');
+        expect(tokenInput.value).toBe('refreshed-csrf-token');
+        expect(tokenInput.getAttribute('value')).toBe('refreshed-csrf-token');
+        expect(location.assign).not.toHaveBeenCalled();
+
+        expect(refreshCsrfToken(root)).toBe('refreshed-csrf-token');
+
+        const retryFetch = vi.fn().mockResolvedValue(jsonResponse(200, { status: 'accepted' }));
+        await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: retryFetch,
+            location,
+            redirect: false,
+        });
+
+        expect(retryFetch).toHaveBeenCalledWith('/api/orders/42/accept', expect.objectContaining({
+            headers: {
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': 'refreshed-csrf-token',
+            },
+        }));
+    });
+
+    it('shows clear 403 and 422 messages with status-specific fallbacks', async () => {
+        const { root, error, form } = createPage();
+
+        const forbidden = await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(403, null)),
+            redirect: false,
+        });
+        expect(forbidden.status).toBe(403);
+        expect(error.hidden).toBe(false);
+        expect(error.textContent).toBe('No access to accept this order.');
+
+        const invalid = await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(422, null)),
+            redirect: false,
+        });
+        expect(invalid.status).toBe(422);
+        expect(error.textContent).toBe('Invalid accept request.');
+
+        const invalidWithErrors = await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(422, {
+                message: '',
+                errors: { payload: ['The request payload must be a JSON object.'] },
+            })),
+            redirect: false,
+        });
+        expect(invalidWithErrors.status).toBe(422);
+        expect(error.textContent).toBe('The request payload must be a JSON object.');
+
+        expect(ORDER_ACCEPT_MESSAGES[403]).toBeTruthy();
+        expect(ORDER_ACCEPT_MESSAGES[409]).toBeTruthy();
+        expect(ORDER_ACCEPT_MESSAGES[422]).toBeTruthy();
+    });
+
+    it('disables the accept button while the request is in flight and re-enables it after an error', async () => {
+        const { root, form, button } = createPage();
+        let resolveFetch;
+        const fetchImpl = vi.fn().mockReturnValue(new Promise((resolve) => {
+            resolveFetch = resolve;
+        }));
+
+        initOrderAcceptForms(root, { fetchImpl, location: { assign: vi.fn() }, redirect: false });
+        form.dispatchSubmit();
+
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+        expect(form.getAttribute('aria-busy')).toBe('true');
+        expect(button.disabled).toBe(true);
+
+        resolveFetch(jsonResponse(409, { message: 'Taken.' }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(form.getAttribute('aria-busy')).toBe('false');
+        expect(button.disabled).toBe(false);
+    });
+
+    it('resets available-order polling and local DOM state on 401', async () => {
+        const list = new FakeElement({
+            attributes: { 'data-available-orders-list': '' },
+            elements: [],
+        });
+        list.children = list.elements;
+        list.textContent = 'existing order';
+        const empty = new FakeElement({ attributes: { 'data-available-orders-empty': '' }, hidden: true });
+        const panelError = new FakeElement({ attributes: { 'data-available-orders-accept-error': '' }, hidden: true });
+        const panel = new FakeElement({
+            attributes: {
+                'data-available-orders': '',
+                'data-available-orders-state': 'active',
+            },
+            elements: [list, empty, panelError],
+        });
+        const details = new FakeElement({ attributes: { 'data-order-details': '' } });
+        const orderPanel = new FakeElement({
+            attributes: { 'data-order-panel': '', 'data-order-state': 'active', 'data-order-id': '9' },
+            elements: [details],
+        });
+        const stopAvailable = vi.fn();
+        const clearAvailable = vi.fn();
+        panel.__availableOrdersPoller = {
+            isRunning: () => true,
+            stop: stopAvailable,
+            clear: clearAvailable,
+            pollNow: vi.fn(),
+        };
+        const stopOrder = vi.fn();
+        const orderRoot = new FakeElement({ attributes: { 'data-order-poll': '' } });
+        orderRoot.__orderPoller = { stop: stopOrder };
+        const meta = new FakeElement({
+            tagName: 'meta',
+            attributes: { name: 'csrf-token', content: 'token' },
+        });
+        const error = new FakeElement({ attributes: { 'data-order-accept-error': '' }, hidden: true });
+        const form = new FakeElement({
+            attributes: { 'data-order-accept-form': '', 'data-order-id': '1' },
+            elements: [error],
+        });
+        const root = new FakeRoot([meta, panel, orderRoot, orderPanel, form]);
+        const location = { assign: vi.fn() };
+
+        const result = await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(401, { message: 'Unauthenticated.' })),
+            location,
+            redirect: false,
+        });
+
+        expect(result.status).toBe(401);
+        expect(location.assign).toHaveBeenCalledWith('/login');
+        expect(stopAvailable).toHaveBeenCalledWith({ reason: 'unauthorized', finalState: 'stopped' });
+        expect(clearAvailable).toHaveBeenCalled();
+        expect(stopOrder).toHaveBeenCalledWith({ reason: 'unauthorized', finalState: 'stopped' });
+        expect(panel.getAttribute('data-available-orders-state')).toBe('stopped');
+        expect(list.children).toHaveLength(0);
+        expect(list.hidden).toBe(true);
+        expect(error.hidden).toBe(true);
+        expect(error.textContent).toBe('');
+        expect(panelError.hidden).toBe(true);
+        expect(orderPanel.getAttribute('data-order-state')).toBe('empty');
+        expect(orderPanel.getAttribute('data-order-id')).toBe('');
     });
 });

@@ -88,6 +88,8 @@ class DriverHomeTest extends TestCase
                 ->assertSee('data-available-orders-state="'.($isOnline ? 'idle' : 'offline').'"', false)
                 ->assertSee('data-available-orders-indicator', false)
                 ->assertSee('data-available-orders-error', false)
+                ->assertSee('data-available-orders-accept-error', false)
+                ->assertSee('name="csrf-token"', false)
                 ->assertSee('data-available-orders-empty', false)
                 ->assertSee('data-available-orders-list', false)
                 ->assertSee('Available orders')
@@ -261,7 +263,9 @@ class DriverHomeTest extends TestCase
             ->assertDontSee('action="'.route('driver.offline').'"', false)
             ->assertDontSee('Go online')
             ->assertDontSee('Go offline')
-            ->assertDontSee('Accept order');
+            ->assertDontSee('Accept order')
+            ->assertDontSee('data-order-accept-form', false)
+            ->assertDontSee('data-available-orders-accept-error', false);
     }
 
     public function test_active_order_blocks_online_changes_and_following_redirect_shows_active_order(): void

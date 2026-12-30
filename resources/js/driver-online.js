@@ -7,8 +7,70 @@ function resolveLocation() {
     return globalThis.window?.location ?? globalThis.location;
 }
 
-export function readCsrfToken(root = document) {
-    return root.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+function csrfRoots(root) {
+    const candidates = [root, root?.ownerDocument];
+    const globalDocument = typeof globalThis.document !== 'undefined' ? globalThis.document : null;
+    const fallbackDocument = typeof document !== 'undefined' ? document : null;
+
+    candidates.push(globalDocument, fallbackDocument);
+
+    const roots = [];
+
+    candidates.forEach((candidate) => {
+        if (candidate && typeof candidate.querySelector === 'function' && !roots.includes(candidate)) {
+            roots.push(candidate);
+        }
+    });
+
+    return roots;
+}
+
+export function readCsrfToken(root = typeof document !== 'undefined' ? document : null) {
+    for (const candidate of csrfRoots(root)) {
+        try {
+            const meta = candidate.querySelector('meta[name="csrf-token"]');
+
+            if (meta) {
+                return meta.getAttribute('content') ?? '';
+            }
+        } catch {
+            // Try the next candidate root.
+        }
+    }
+
+    return '';
+}
+
+export function refreshCsrfToken(root = typeof document !== 'undefined' ? document : null) {
+    const token = readCsrfToken(root);
+    const roots = csrfRoots(root);
+
+    if (token !== '') {
+        roots.forEach((candidate) => {
+            if (typeof candidate.querySelectorAll !== 'function') {
+                return;
+            }
+
+            let inputs = [];
+
+            try {
+                inputs = Array.from(candidate.querySelectorAll('input[name="_token"]'));
+            } catch {
+                inputs = [];
+            }
+
+            inputs.forEach((input) => {
+                try {
+                    input.value = token;
+                    input.setAttribute?.('value', token);
+                } catch {
+                    // Ignore read-only or synthetic input elements.
+                }
+            });
+        });
+    }
+
+    return token;
 }
 
 export function redirectToLogin(location = resolveLocation()) {

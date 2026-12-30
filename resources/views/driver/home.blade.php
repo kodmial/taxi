@@ -110,6 +110,7 @@
                 hidden
             ></p>
             <p class="mt-2 text-sm text-taxi-danger" data-available-orders-error role="alert" hidden></p>
+            <p class="mt-2 text-sm text-taxi-danger" data-available-orders-accept-error role="alert" hidden></p>
             <p class="mt-3 text-sm text-taxi-muted" data-available-orders-empty hidden>
                 {{ __('No available orders right now.') }}
             </p>
