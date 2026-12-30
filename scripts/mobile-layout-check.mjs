@@ -223,10 +223,19 @@ export async function runMobileLayoutCheck(options = {}) {
 
     const html = readFileSync(htmlPath, 'utf8');
     const { server, origin } = await startStaticServer(html, options.publicDir, options.appUrl);
-    const browser = await launchHeadlessBrowser({
-        timeoutMs: Math.max(15000, Math.min(timeoutMs, 30000)),
-        args: options.browserArgs,
-    });
+    let browser;
+
+    try {
+        browser = await launchHeadlessBrowser({
+            timeoutMs: Math.max(15000, Math.min(timeoutMs, 30000)),
+            args: options.browserArgs,
+        });
+    } catch (error) {
+        server.closeAllConnections?.();
+        await new Promise((resolveServer) => server.close(resolveServer));
+
+        throw error;
+    }
 
     try {
         const { client } = browser;
