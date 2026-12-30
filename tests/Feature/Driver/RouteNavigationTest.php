@@ -90,18 +90,21 @@ class RouteNavigationTest extends TestCase
                 'destination_lng' => 37.7012345,
             ]);
 
-        $this->actingAs($driver)
-            ->get('/driver/orders/active')
-            ->assertOk()
+        $response = $this->actingAs($driver)
+            ->get('/driver/orders/active');
+
+        $response->assertOk()
             ->assertSee('data-order-status="new"', false)
-            ->assertDontSee('data-route-navigation', false)
-            ->assertDontSee('data-route-navigation-button', false)
-            ->assertDontSee('data-target-lat', false)
-            ->assertDontSee('data-target-lng', false)
-            ->assertDontSee('data-target-address', false)
-            ->assertDontSee('Маршрут в навигаторе')
+            ->assertSee('data-route-navigation', false)
+            ->assertSee('data-route-navigation-button', false)
+            ->assertSee('Маршрут в навигаторе')
             ->assertDontSee('data-driver-lat', false)
             ->assertDontSee('data-driver-lng', false);
+
+        $this->assertMatchesRegularExpression(
+            '/<section\b[^>]*data-route-navigation\b[^>]*\bhidden\b/s',
+            $response->getContent(),
+        );
     }
 
     public function test_route_button_is_unavailable_for_terminal_orders(): void

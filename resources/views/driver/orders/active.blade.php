@@ -90,38 +90,37 @@
                 </div>
             </dl>
 
-            @if ($routeNavigation['available'])
-                <section
-                    class="mt-4 space-y-2 border-t border-taxi-border pt-4"
-                    data-route-navigation
-                    data-status="{{ $routeNavigation['status'] }}"
-                    data-route-status="{{ $routeNavigation['status'] }}"
-                    data-target-lat="{{ $routeNavigation['target_lat'] }}"
-                    data-target-lng="{{ $routeNavigation['target_lng'] }}"
-                    data-target-address="{{ $routeNavigation['target_address'] }}"
-                    data-pickup-lat="{{ $routeNavigation['pickup_lat'] }}"
-                    data-pickup-lng="{{ $routeNavigation['pickup_lng'] }}"
-                    data-pickup-address="{{ $routeNavigation['pickup_address'] }}"
-                    data-destination-lat="{{ $routeNavigation['destination_lat'] }}"
-                    data-destination-lng="{{ $routeNavigation['destination_lng'] }}"
-                    data-destination-address="{{ $routeNavigation['destination_address'] }}"
-                    aria-label="Маршрут в навигаторе"
-                >
-                    <p class="text-xs font-semibold uppercase tracking-wide text-taxi-muted">Цель маршрута</p>
-                    <p class="break-words text-sm font-medium" data-route-navigation-target>{{ $routeNavigation['target_address'] }}</p>
+            <section
+                class="mt-4 space-y-2 border-t border-taxi-border pt-4"
+                data-route-navigation
+                data-status="{{ $routeNavigation['status'] }}"
+                data-route-status="{{ $routeNavigation['status'] }}"
+                data-target-lat="{{ $routeNavigation['target_lat'] }}"
+                data-target-lng="{{ $routeNavigation['target_lng'] }}"
+                data-target-address="{{ $routeNavigation['target_address'] }}"
+                data-pickup-lat="{{ $routeNavigation['pickup_lat'] }}"
+                data-pickup-lng="{{ $routeNavigation['pickup_lng'] }}"
+                data-pickup-address="{{ $routeNavigation['pickup_address'] }}"
+                data-destination-lat="{{ $routeNavigation['destination_lat'] }}"
+                data-destination-lng="{{ $routeNavigation['destination_lng'] }}"
+                data-destination-address="{{ $routeNavigation['destination_address'] }}"
+                aria-label="Маршрут в навигаторе"
+                @if (! $routeNavigation['available']) hidden @endif
+            >
+                <p class="text-xs font-semibold uppercase tracking-wide text-taxi-muted">Цель маршрута</p>
+                <p class="break-words text-sm font-medium" data-route-navigation-target>{{ $routeNavigation['target_address'] }}</p>
 
-                    <x-button type="button" class="mt-2 w-full" data-route-navigation-button>
-                        Маршрут в навигаторе
-                    </x-button>
+                <x-button type="button" class="mt-2 w-full" data-route-navigation-button>
+                    Маршрут в навигаторе
+                </x-button>
 
-                    <p
-                        class="text-sm text-taxi-danger"
-                        data-route-navigation-error
-                        role="alert"
-                        hidden
-                    >Недостаточно координат для построения маршрута</p>
-                </section>
-            @endif
+                <p
+                    class="text-sm text-taxi-danger"
+                    data-route-navigation-error
+                    role="alert"
+                    hidden
+                >Недостаточно координат для построения маршрута</p>
+            </section>
 
             <p class="mt-3 text-sm text-taxi-danger" data-order-error role="alert" hidden></p>
         </x-card>

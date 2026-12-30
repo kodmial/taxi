@@ -2,6 +2,7 @@ import {
     getLastPosition,
     isValidGeoCoordinates,
     startGeolocationWatch,
+    stopGeolocationWatch,
     subscribeGeolocationError,
     subscribePosition,
 } from './geo.js';
@@ -666,6 +667,7 @@ export function createRouteNavigationController(element, options = {}) {
     const subscribeSharedPosition = options.subscribePosition ?? subscribePosition;
     const subscribeSharedError = options.subscribeGeolocationError ?? subscribeGeolocationError;
     const startWatch = options.startGeolocationWatch ?? startGeolocationWatch;
+    const stopWatch = options.stopGeolocationWatch ?? stopGeolocationWatch;
     const now = typeof options.now === 'function' ? options.now : () => Date.now();
     const maxAgeMs = Number.isFinite(Number(options.maxAgeMs))
         ? Number(options.maxAgeMs)
@@ -1056,7 +1058,21 @@ export function createRouteNavigationController(element, options = {}) {
     }
 
     function handleGeolocationError() {
-        if (destroyed || freshDriverPosition()) {
+        if (destroyed) {
+            return;
+        }
+
+        watching = false;
+
+        if (typeof stopWatch === 'function') {
+            try {
+                stopWatch();
+            } catch {
+                // Ignore watch cleanup failures.
+            }
+        }
+
+        if (freshDriverPosition()) {
             return;
         }
 
@@ -1131,7 +1147,7 @@ export function createRouteNavigationController(element, options = {}) {
     }
 
     function onOrderUpdated(event) {
-        if (event && typeof event === 'object' && hasOwn(event, 'detail')) {
+        if (event && typeof event === 'object' && 'detail' in event) {
             controller.updateOrder(event.detail);
         }
     }
