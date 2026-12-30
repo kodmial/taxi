@@ -106,34 +106,33 @@ jobs:
           touch "$GITHUB_WORKSPACE/database/database.sqlite"
           php artisan migrate --force
 
-      - name: Start Cloudflare quick tunnel
+      - name: Start localhost.run SSH tunnel
         id: tunnel
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p storage/logs
-          curl -fsSL --connect-timeout 10 --max-time 120 --retry 3 --retry-delay 2 \
-            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
-            -o "$RUNNER_TEMP/cloudflared"
-          chmod +x "$RUNNER_TEMP/cloudflared"
-          export PATH="$RUNNER_TEMP:$PATH"
-          cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate \
-            > storage/logs/cloudflared.log 2>&1 &
-          echo $! > "$RUNNER_TEMP/cloudflared.pid"
+          ssh -o StrictHostKeyChecking=accept-new \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=3 \
+            -o ExitOnForwardFailure=yes \
+            -R 80:localhost:8000 \
+            nokey@localhost.run > storage/logs/tunnel.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/tunnel.pid"
           url=""
           for _ in $(seq 1 60); do
-            if ! kill -0 "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null; then
-              echo "cloudflared exited before publishing a public URL" >&2
-              cat storage/logs/cloudflared.log >&2 || true
+            if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
+              echo "SSH tunnel exited before publishing a public URL" >&2
+              cat storage/logs/tunnel.log >&2 || true
               exit 1
             fi
-            url=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' storage/logs/cloudflared.log \
-              | grep -Ev '^https://api\.trycloudflare\.com$' \
+            url=$(grep -Eo 'https://[a-z0-9.-]+\.lhr\.life' storage/logs/tunnel.log \
               | head -n 1 || true)
             if [ -n "$url" ]; then
-              if ! kill -0 "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null; then
-                echo "cloudflared exited before publishing a public URL" >&2
-                cat storage/logs/cloudflared.log >&2 || true
+              if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
+                echo "SSH tunnel exited before publishing a public URL" >&2
+                cat storage/logs/tunnel.log >&2 || true
                 exit 1
               fi
               break
@@ -141,8 +140,8 @@ jobs:
             sleep 2
           done
           if [ -z "$url" ]; then
-            echo "Timed out waiting for cloudflared to publish a public URL" >&2
-            cat storage/logs/cloudflared.log >&2 || true
+            echo "Timed out waiting for SSH tunnel to publish a public URL" >&2
+            cat storage/logs/tunnel.log >&2 || true
             exit 1
           fi
           echo "base_url=$url" >> "$GITHUB_OUTPUT"
@@ -192,7 +191,7 @@ jobs:
           if [ "$health_ok" != "true" ]; then
             echo "Public health check failed: GET $BASE_URL/health did not return 200 with status=ok (last HTTP $status)" >&2
             getent hosts "${BASE_URL#https://}" >&2 || true
-            tail -n 50 storage/logs/cloudflared.log >&2 || true
+            tail -n 50 storage/logs/tunnel.log >&2 || true
             cat "$RUNNER_TEMP/public-health.json" >&2 || true
             exit 1
           fi
@@ -238,7 +237,7 @@ jobs:
           set -euo pipefail
           end=$(( $(date +%s) + DURATION_SECONDS ))
           server_pid=$(cat "$RUNNER_TEMP/laravel.pid")
-          tunnel_pid=$(cat "$RUNNER_TEMP/cloudflared.pid")
+          tunnel_pid=$(cat "$RUNNER_TEMP/tunnel.pid")
           cleanup() {
             kill "$server_pid" "$tunnel_pid" 2>/dev/null || true
           }
@@ -250,7 +249,7 @@ jobs:
               exit 1
             fi
             if ! kill -0 "$tunnel_pid" 2>/dev/null; then
-              echo "cloudflared tunnel exited unexpectedly; stopping test hosting" >&2
+              echo "SSH tunnel exited unexpectedly; stopping test hosting" >&2
               exit 1
             fi
             healthy=false
@@ -275,7 +274,7 @@ jobs:
         shell: bash
         run: |
           set -u
-          for name in cloudflared laravel; do
+          for name in tunnel laravel; do
             pidfile="$RUNNER_TEMP/$name.pid"
             if [ -f "$pidfile" ]; then
               pid=$(cat "$pidfile" 2>/dev/null || true)
@@ -285,7 +284,7 @@ jobs:
               rm -f "$pidfile"
             fi
           done
-          pkill -f 'cloudflared tunnel --url http://127.0.0.1:8000' 2>/dev/null || true
+          pkill -f 'nokey@localhost\.run' 2>/dev/null || true
           pkill -f 'php -S 127.0.0.1:8000' 2>/dev/null || true
           pkill -f 'artisan serve --host=127.0.0.1 --port=8000' 2>/dev/null || true
           rm -f "$GITHUB_WORKSPACE/database/database.sqlite"
