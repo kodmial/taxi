@@ -3,24 +3,37 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 class HealthTest extends TestCase
 {
+    /**
+     * IP used by Laravel test requests and therefore by the health limiter.
+     */
+    private const TEST_IP = '127.0.0.1';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        RateLimiter::clear(self::TEST_IP);
+    }
+
+    protected function tearDown(): void
+    {
+        RateLimiter::clear(self::TEST_IP);
+
+        parent::tearDown();
+    }
+
     public function test_health_returns_ok_when_all_checks_pass(): void
     {
         $response = $this->get('/health');
 
         $response->assertOk()
             ->assertHeader('Content-Type', 'application/json')
-            ->assertExactJson([
-                'status' => 'ok',
-                'checks' => [
-                    'db' => 'ok',
-                    'app_key' => 'ok',
-                    'storage' => 'ok',
-                ],
-            ]);
+            ->assertExactJson(['status' => 'ok']);
     }
 
     public function test_health_reports_database_failure_without_leaking_details(): void
@@ -32,14 +45,7 @@ class HealthTest extends TestCase
         $response = $this->get('/health');
 
         $response->assertStatus(503)
-            ->assertExactJson([
-                'status' => 'error',
-                'checks' => [
-                    'db' => 'error',
-                    'app_key' => 'ok',
-                    'storage' => 'ok',
-                ],
-            ])
+            ->assertExactJson(['status' => 'error'])
             ->assertDontSee($databasePath)
             ->assertDontSee('SQLSTATE')
             ->assertDontSee('Exception');
@@ -51,36 +57,20 @@ class HealthTest extends TestCase
 
         $this->get('/health')
             ->assertStatus(503)
-            ->assertExactJson([
-                'status' => 'error',
-                'checks' => [
-                    'db' => 'ok',
-                    'app_key' => 'error',
-                    'storage' => 'ok',
-                ],
-            ]);
+            ->assertExactJson(['status' => 'error']);
     }
 
     public function test_health_reports_invalid_app_key_without_leaking_it(): void
     {
-        foreach ([
-            'short-secret-key',
-            'base64:not-valid-base64-secret',
-            'base64:'.base64_encode('too-short'),
-        ] as $invalidKey) {
+        foreach (
+            ['short-secret-key', 'base64:not-valid-base64-secret', 'base64:'.base64_encode('too-short')] as $invalidKey
+        ) {
             config(['app.key' => $invalidKey]);
 
             $response = $this->get('/health');
 
             $response->assertStatus(503)
-                ->assertExactJson([
-                    'status' => 'error',
-                    'checks' => [
-                        'db' => 'ok',
-                        'app_key' => 'error',
-                        'storage' => 'ok',
-                    ],
-                ])
+                ->assertExactJson(['status' => 'error'])
                 ->assertDontSee($invalidKey)
                 ->assertDontSee('Encryption');
         }
@@ -98,14 +88,7 @@ class HealthTest extends TestCase
             $response = $this->get('/health');
 
             $response->assertStatus(503)
-                ->assertExactJson([
-                    'status' => 'error',
-                    'checks' => [
-                        'db' => 'ok',
-                        'app_key' => 'ok',
-                        'storage' => 'error',
-                    ],
-                ])
+                ->assertExactJson(['status' => 'error'])
                 ->assertDontSee($unavailableStorage)
                 ->assertDontSee('Exception');
         } finally {
@@ -147,14 +130,7 @@ class HealthTest extends TestCase
         try {
             $this->get('/health')
                 ->assertStatus(503)
-                ->assertExactJson([
-                    'status' => 'error',
-                    'checks' => [
-                        'db' => 'ok',
-                        'app_key' => 'ok',
-                        'storage' => 'error',
-                    ],
-                ]);
+                ->assertExactJson(['status' => 'error']);
         } finally {
             $this->app->useStoragePath($originalStoragePath);
             @chmod($logsPath, 0755);
@@ -179,24 +155,24 @@ class HealthTest extends TestCase
             $response = $this->get('/health');
 
             $response->assertStatus(503)
-                ->assertExactJson([
-                    'status' => 'error',
-                    'checks' => [
-                        'db' => 'error',
-                        'app_key' => 'error',
-                        'storage' => 'error',
-                    ],
-                ]);
-
-            $payload = $response->json();
-            $this->assertSame(['status', 'checks'], array_keys($payload));
-            $this->assertSame(['db', 'app_key', 'storage'], array_keys($payload['checks']));
-            $this->assertContainsOnly('string', $payload['checks']);
-            $this->assertEmpty(array_diff($payload['checks'], ['ok', 'error']));
+                ->assertExactJson(['status' => 'error']);
         } finally {
             $this->app->useStoragePath($originalStoragePath);
             @unlink($unavailableStorage);
         }
+    }
+
+    public function test_health_is_throttled_returns_429_with_retry_after(): void
+    {
+        // Send 61 requests to trigger throttling (60 per minute limit + 1)
+        for ($i = 0; $i < 61; $i++) {
+            $this->get('/health');
+        }
+
+        $response = $this->get('/health');
+
+        $response->assertStatus(429)
+            ->assertHeader('Retry-After');
     }
 
     private function removeDirectory(string $path): void

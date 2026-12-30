@@ -19,10 +19,10 @@ class HealthController extends Controller
 
         $healthy = ! in_array('error', $checks, true);
 
-        return response()->json([
-            'status' => $healthy ? 'ok' : 'error',
-            'checks' => $checks,
-        ], $healthy ? 200 : 503);
+        return response()->json(
+            ['status' => $healthy ? 'ok' : 'error'],
+            $healthy ? 200 : 503
+        );
     }
 
     private function runCheck(callable $check): string
