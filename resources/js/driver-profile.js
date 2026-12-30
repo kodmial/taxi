@@ -151,72 +151,147 @@ function markFormAsUpdate(form) {
     }
 }
 
-export async function submitDriverProfileForm(form, options = {}) {
-    const root = options.document || (typeof document !== 'undefined' ? document : null);
-    const fetchImpl = options.fetch || (typeof globalThis.fetch === 'function'
-        ? globalThis.fetch.bind(globalThis)
-        : null);
+const inFlightSubmissions = new WeakSet();
+const submitButtonStates = new WeakMap();
 
-    if (typeof fetchImpl !== 'function') {
+function resolveSubmitButton(form) {
+    if (!form || typeof form.querySelector !== 'function') {
+        return null;
+    }
+
+    const selectors = [
+        'button[type="submit"]',
+        'button:not([type])',
+        'input[type="submit"]',
+        '[data-profile-submit]',
+        '[type="submit"]',
+        'button',
+    ];
+
+    for (const selector of selectors) {
+        const button = form.querySelector(selector);
+
+        if (button) {
+            return button;
+        }
+    }
+
+    return null;
+}
+
+function setFormSubmitting(form, submitting) {
+    if (!form || typeof form !== 'object') {
+        return;
+    }
+
+    if (typeof form.setAttribute === 'function') {
+        form.setAttribute('aria-busy', submitting ? 'true' : 'false');
+    }
+
+    const button = resolveSubmitButton(form);
+
+    if (!button) {
+        return;
+    }
+
+    if (submitting) {
+        if (!submitButtonStates.has(button)) {
+            submitButtonStates.set(button, Boolean(button.disabled));
+        }
+
+        button.disabled = true;
+    } else {
+        button.disabled = submitButtonStates.has(button)
+            ? submitButtonStates.get(button)
+            : false;
+        submitButtonStates.delete(button);
+    }
+}
+
+export async function submitDriverProfileForm(form, options = {}) {
+    const canTrack = form !== null && typeof form === 'object';
+
+    if (canTrack && inFlightSubmissions.has(form)) {
         return { ok: false, status: 0, data: null };
     }
 
-    const method = resolveProfileMethod(form);
-    const action = form && typeof form.getAttribute === 'function'
-        ? form.getAttribute('action') || '/driver/profile'
-        : '/driver/profile';
-    const token = options.csrfToken ?? getCsrfToken(root);
-
-    let response;
-    let data = null;
+    if (canTrack) {
+        inFlightSubmissions.add(form);
+        setFormSubmitting(form, true);
+    }
 
     try {
-        response = await fetchImpl(action, {
-            method,
-            headers: profileRequestHeaders(token),
-            body: JSON.stringify(readProfilePayload(form)),
-            credentials: 'same-origin',
-        });
+        const root = options.document || (typeof document !== 'undefined' ? document : null);
+        const fetchImpl = options.fetch || (typeof globalThis.fetch === 'function'
+            ? globalThis.fetch.bind(globalThis)
+            : null);
 
-        if (typeof response.json === 'function') {
-            try {
-                data = await response.json();
-            } catch {
-                data = null;
+        if (typeof fetchImpl !== 'function') {
+            return { ok: false, status: 0, data: null };
+        }
+
+        const method = resolveProfileMethod(form);
+        const action = form && typeof form.getAttribute === 'function'
+            ? form.getAttribute('action') || '/driver/profile'
+            : '/driver/profile';
+        const token = options.csrfToken ?? getCsrfToken(root);
+
+        let response;
+        let data = null;
+
+        try {
+            response = await fetchImpl(action, {
+                method,
+                headers: profileRequestHeaders(token),
+                body: JSON.stringify(readProfilePayload(form)),
+                credentials: 'same-origin',
+            });
+
+            if (typeof response.json === 'function') {
+                try {
+                    data = await response.json();
+                } catch {
+                    data = null;
+                }
             }
-        }
-    } catch {
-        clearProfileErrors(form);
-        setProfileFeedback(form, 'Unable to save the profile. Please try again.', 'error');
+        } catch {
+            clearProfileErrors(form);
+            setProfileFeedback(form, 'Unable to save the profile. Please try again.', 'error');
 
-        return { ok: false, status: 0, data: null };
-    }
-
-    const status = typeof response.status === 'number' ? response.status : 0;
-    const ok = typeof response.ok === 'boolean' ? response.ok : status >= 200 && status < 300;
-
-    if (ok) {
-        if (method === 'POST') {
-            markFormAsUpdate(form);
+            return { ok: false, status: 0, data: null };
         }
 
-        clearProfileErrors(form);
-        setProfileFeedback(form, 'Vehicle profile saved.');
-    } else if (status === 422 && data && data.errors) {
-        clearProfileFeedback(form);
-        renderProfileErrors(form, data.errors);
-    } else {
-        clearProfileErrors(form);
-        setProfileFeedback(
-            form,
-            data && typeof data.message === 'string' && data.message.length > 0
-                ? data.message
-                : 'Unable to save the vehicle profile.',
-            'error',
-        );
-    }
+        const status = typeof response.status === 'number' ? response.status : 0;
+        const ok = typeof response.ok === 'boolean' ? response.ok : status >= 200 && status < 300;
 
-    return { ok, status, data };
+        if (ok) {
+            if (method === 'POST') {
+                markFormAsUpdate(form);
+            }
+
+            clearProfileErrors(form);
+            setProfileFeedback(form, 'Vehicle profile saved.');
+        } else if (status === 422 && data && data.errors) {
+            clearProfileFeedback(form);
+            renderProfileErrors(form, data.errors);
+        } else {
+            clearProfileErrors(form);
+            setProfileFeedback(
+                form,
+                data && typeof data.message === 'string' && data.message.length > 0
+                    ? data.message
+                    : 'Unable to save the vehicle profile.',
+                'error',
+            );
+        }
+
+        return { ok, status, data };
+    } finally {
+        if (canTrack) {
+            inFlightSubmissions.delete(form);
+            setFormSubmitting(form, false);
+        }
+    }
 }
 
 export function initDriverProfileForms(root = typeof document !== 'undefined' ? document : null) {

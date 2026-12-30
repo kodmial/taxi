@@ -131,7 +131,10 @@ class ProfileController extends Controller
         $viewErrors->put('default', $errors);
 
         $request->session()->flash('errors', $viewErrors);
-        $request->session()->flashInput($request->except(['_token', '_method']));
+        $request->session()->now('_old_input', array_map(
+            fn ($value) => is_scalar($value) ? (string) $value : '',
+            $request->except(['_token', '_method']),
+        ));
         ViewFacade::share('errors', $viewErrors);
 
         throw new HttpResponseException(response()->view('driver.profile', [

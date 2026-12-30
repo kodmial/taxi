@@ -23,6 +23,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserHasRole::class,
         ]);
 
+        $middleware->appendToPriorityList(
+            \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+            \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+        );
+        $middleware->prependToPriorityList(
+            \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+            EnsureUserHasRole::class,
+        );
+
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(function (Request $request): string {
             $user = $request->user();
