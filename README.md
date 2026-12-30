@@ -208,10 +208,17 @@ caution page; Cloudflare ignores that header and requires the application
 shell.
 The SQLite database is created inside the job and is discarded during cleanup,
 so data is ephemeral and not shared between runs. This is a test/demo
-environment, not production. `APP_URL` is set dynamically to the tunnel origin,
-while the Vite build is published under `build/` on the orphan `assets-build`
-branch and `ASSET_URL` points to the fast jsDelivr CDN at that branch, so large
-assets do not travel through the throttled quick tunnel. `TRUSTED_PROXIES=127.0.0.1`
+environment, not production. `APP_URL` is set dynamically to the tunnel origin.
+The frontend build is uploaded as an artifact, then a separate `publish-assets`
+job publishes it once to the immutable per-run branch
+`assets-build-<run_id>-<run_attempt>` (no force-push; old branches keep every
+file) and verifies every file from `build/` (including all manifest assets) on
+jsDelivr before exposing the immutable ref/URL to the host job. `ASSET_URL`
+points to the fast jsDelivr CDN at that per-run branch, so large assets do not
+travel through the throttled quick tunnel. Workflow permissions default to
+`contents: read`; only the dependency-free publish job gets `contents: write`,
+with `persist-credentials: false` on checkouts and the token supplied through a
+credential helper instead of a command-line URL. `TRUSTED_PROXIES=127.0.0.1`
 lets Laravel honor the tunnel's forwarded protocol for the local tunnel client.
 
 ## Service worker and offline page (PWA-04)

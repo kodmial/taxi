@@ -9,6 +9,9 @@ class TestHostingWorkflowTest extends TestCase
 {
     private string $root;
 
+    /** @var array<string, mixed>|null */
+    private ?array $parsedWorkflow = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -31,28 +34,41 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('value: ${{ jobs.host.outputs.base_url }}', $workflow);
     }
 
-    public function test_workflow_steps_are_structured_and_ordered_with_resolvable_ids(): void
+    public function test_workflow_jobs_and_steps_are_structured_and_ordered_with_resolvable_ids(): void
     {
         $workflow = $this->read('.github/workflows/test-hosting.yml');
 
         $this->assertMatchesRegularExpression('/^name: Temporary test hosting$/m', $workflow);
         $this->assertMatchesRegularExpression('/^on:\n  workflow_dispatch:/m', $workflow);
-        $this->assertMatchesRegularExpression('/^permissions:\n  contents: write$/m', $workflow);
-        $this->assertMatchesRegularExpression('/^jobs:\n  host:\n/m', $workflow);
+        $this->assertMatchesRegularExpression('/^permissions:\n  contents: read$/m', $workflow);
+        $this->assertMatchesRegularExpression('/^jobs:\n  build:\n/m', $workflow);
+        $this->assertMatchesRegularExpression('/^  publish-assets:\n/m', $workflow);
+        $this->assertMatchesRegularExpression('/^  host:\n/m', $workflow);
         $this->assertMatchesRegularExpression('/^    runs-on: ubuntu-latest$/m', $workflow);
         $this->assertMatchesRegularExpression('/^    timeout-minutes: 350$/m', $workflow);
         $this->assertMatchesRegularExpression('/^    steps:\n      - name: Validate duration input$/m', $workflow);
 
-        $steps = $this->workflowSteps($workflow);
+        $this->assertSame([
+            'Checkout',
+            'Setup Node.js',
+            'Install Node dependencies',
+            'Build frontend',
+            'Upload frontend build artifact',
+        ], array_keys($this->workflowSteps($workflow, 'build')));
+
+        $this->assertSame([
+            'Checkout',
+            'Download frontend build artifact',
+            'Publish frontend assets to immutable CDN ref',
+        ], array_keys($this->workflowSteps($workflow, 'publish-assets')));
+
+        $steps = $this->workflowSteps($workflow, 'host');
         $expectedOrder = [
             'Validate duration input',
             'Checkout',
+            'Download frontend build artifact',
             'Setup PHP',
-            'Setup Node.js',
             'Install PHP dependencies',
-            'Install Node dependencies',
-            'Build frontend',
-            'Publish frontend assets to CDN branch',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
             'Start tunnel with Cloudflare quick tunnel and Pinggy fallback',
@@ -64,8 +80,7 @@ class TestHostingWorkflowTest extends TestCase
             'Stop tunnel and remove ephemeral database',
         ];
 
-        $stepNames = array_keys($steps);
-        $this->assertSame($expectedOrder, $stepNames);
+        $this->assertSame($expectedOrder, array_keys($steps));
 
         $this->assertStringContainsString('        id: duration', $steps['Validate duration input']);
         $this->assertStringContainsString('        id: tunnel', $steps['Start tunnel with Cloudflare quick tunnel and Pinggy fallback']);
@@ -75,31 +90,17 @@ class TestHostingWorkflowTest extends TestCase
 
     public function test_workflow_yaml_parses_and_all_shell_blocks_pass_syntax_check(): void
     {
-        $workflowPath = $this->root.'/.github/workflows/test-hosting.yml';
-        $parse = new Process([
-            'ruby',
-            '-ryaml',
-            '-rjson',
-            '-e',
-            'puts JSON.generate(YAML.load_file(ARGV[0]))',
-            $workflowPath,
-        ]);
-        $parse->mustRun();
-
-        $workflow = json_decode($parse->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+        $workflow = $this->parsedWorkflow();
 
         $this->assertSame('Temporary test hosting', $workflow['name']);
+        $this->assertSame('read', $workflow['permissions']['contents']);
         $this->assertSame('ubuntu-latest', $workflow['jobs']['host']['runs-on']);
-        $steps = $workflow['jobs']['host']['steps'];
         $this->assertSame([
             'Validate duration input',
             'Checkout',
+            'Download frontend build artifact',
             'Setup PHP',
-            'Setup Node.js',
             'Install PHP dependencies',
-            'Install Node dependencies',
-            'Build frontend',
-            'Publish frontend assets to CDN branch',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
             'Start tunnel with Cloudflare quick tunnel and Pinggy fallback',
@@ -109,18 +110,32 @@ class TestHostingWorkflowTest extends TestCase
             'Upload tunnel URL artifact',
             'Keep test hosting alive for requested duration',
             'Stop tunnel and remove ephemeral database',
-        ], array_column($steps, 'name'));
+        ], array_column($workflow['jobs']['host']['steps'], 'name'));
+        $this->assertSame([
+            'Checkout',
+            'Setup Node.js',
+            'Install Node dependencies',
+            'Build frontend',
+            'Upload frontend build artifact',
+        ], array_column($workflow['jobs']['build']['steps'], 'name'));
+        $this->assertSame([
+            'Checkout',
+            'Download frontend build artifact',
+            'Publish frontend assets to immutable CDN ref',
+        ], array_column($workflow['jobs']['publish-assets']['steps'], 'name'));
 
         $checked = 0;
-        foreach ($steps as $step) {
-            if (! isset($step['run'])) {
-                continue;
-            }
+        foreach (['build', 'publish-assets', 'host'] as $jobName) {
+            foreach ($workflow['jobs'][$jobName]['steps'] as $step) {
+                if (! isset($step['run'])) {
+                    continue;
+                }
 
-            $syntax = new Process(['bash', '-n']);
-            $syntax->setInput($step['run']);
-            $syntax->mustRun();
-            $checked++;
+                $syntax = new Process(['bash', '-n']);
+                $syntax->setInput($step['run']);
+                $syntax->mustRun();
+                $checked++;
+            }
         }
 
         $this->assertGreaterThanOrEqual(10, $checked);
@@ -129,7 +144,7 @@ class TestHostingWorkflowTest extends TestCase
     public function test_workflow_steps_file_is_published_while_hosting_job_is_still_running(): void
     {
         $workflow = $this->read('.github/workflows/test-hosting.yml');
-        $steps = $this->workflowSteps($workflow);
+        $steps = $this->workflowSteps($workflow, 'host');
 
         $upload = $steps['Upload tunnel URL artifact'];
 
@@ -154,7 +169,8 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('php artisan migrate --force', $workflow);
         $this->assertStringContainsString('APP_KEY=base64:$(openssl rand -base64 32)', $workflow);
         $this->assertStringContainsString('YANDEX_MAPS_API_KEY: ${{ secrets.YANDEX_MAPS_API_KEY }}', $workflow);
-        $this->assertStringContainsString('ASSET_URL: https://cdn.jsdelivr.net/gh/${{ github.repository }}@assets-build', $workflow);
+        $this->assertStringContainsString('ASSET_URL: ${{ needs.publish-assets.outputs.asset_url }}', $workflow);
+        $this->assertStringContainsString('ASSET_REF: ${{ needs.publish-assets.outputs.asset_ref }}', $workflow);
         $this->assertStringContainsString('php artisan serve --host=127.0.0.1 --port=8000', $workflow);
         $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', $workflow);
         $this->assertStringContainsString('"$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate', $workflow);
@@ -168,19 +184,179 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringNotContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);
     }
 
-    public function test_workflow_publishes_frontend_build_to_cdn_branch(): void
+    public function test_workflow_publishes_frontend_build_to_immutable_cdn_ref(): void
     {
         $workflow = $this->read('.github/workflows/test-hosting.yml');
-        $steps = $this->workflowSteps($workflow);
-        $publish = $steps['Publish frontend assets to CDN branch'];
+        $publish = $this->workflowSteps($workflow, 'publish-assets');
+        $step = $publish['Publish frontend assets to immutable CDN ref'];
 
-        $this->assertStringContainsString('cp -a public/build/. "$assets_dir/build/"', $publish);
-        $this->assertStringContainsString('manifest.json', $publish);
-        $this->assertStringContainsString('git checkout -q --orphan assets-build', $publish);
-        $this->assertStringContainsString('HEAD:refs/heads/assets-build', $publish);
-        $this->assertStringContainsString('x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git', $publish);
+        $this->assertStringContainsString('asset_ref="assets-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"', $step);
+        $this->assertStringContainsString('git checkout -q --orphan "$asset_ref"', $step);
+        $this->assertStringContainsString('HEAD:refs/heads/${asset_ref}', $step);
+        $this->assertStringContainsString('https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${asset_ref}', $step);
         $this->assertStringContainsString('cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}', $workflow);
-        $this->assertStringContainsString('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', $publish);
+        $this->assertStringContainsString('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', $step);
+        $this->assertStringContainsString('credential.helper', $step);
+        $this->assertStringContainsString('find . -type f', $step);
+        $this->assertStringContainsString('if [ ! -f "$assets_dir/build/manifest.json" ]', $step);
+        $this->assertStringContainsString('asset_ref=$asset_ref', $step);
+        $this->assertStringContainsString('asset_url=$asset_url', $step);
+
+        $this->assertStringNotContainsString('--force', $step);
+        $this->assertStringNotContainsString('@assets-build', $workflow);
+        $this->assertStringNotContainsString('x-access-token:${GITHUB_TOKEN}@', $workflow);
+        $this->assertStringNotContainsString('HEAD:refs/heads/assets-build ', $step);
+    }
+
+    public function test_workflow_uses_least_privilege_and_isolates_token_to_publish_job(): void
+    {
+        $workflow = $this->read('.github/workflows/test-hosting.yml');
+        $parsed = $this->parsedWorkflow();
+
+        $this->assertSame('read', $parsed['permissions']['contents']);
+        $this->assertArrayNotHasKey('permissions', $parsed['jobs']['build']);
+        $this->assertArrayNotHasKey('permissions', $parsed['jobs']['host']);
+        $this->assertSame('write', $parsed['jobs']['publish-assets']['permissions']['contents']);
+
+        $this->assertSame('build', $parsed['jobs']['publish-assets']['needs']);
+        $this->assertContains('build', $parsed['jobs']['host']['needs']);
+        $this->assertContains('publish-assets', $parsed['jobs']['host']['needs']);
+        $this->assertSame('${{ steps.publish.outputs.asset_ref }}', $parsed['jobs']['publish-assets']['outputs']['asset_ref']);
+        $this->assertSame('${{ steps.publish.outputs.asset_url }}', $parsed['jobs']['publish-assets']['outputs']['asset_url']);
+        $this->assertSame('${{ needs.publish-assets.outputs.asset_url }}', $parsed['jobs']['host']['env']['ASSET_URL']);
+        $this->assertSame('${{ needs.publish-assets.outputs.asset_ref }}', $parsed['jobs']['host']['env']['ASSET_REF']);
+
+        $publishBlock = $this->jobBlock($workflow, 'publish-assets');
+        $this->assertStringContainsString('actions/download-artifact@v4', $publishBlock);
+        $this->assertStringContainsString('name: frontend-build', $publishBlock);
+        $this->assertStringNotContainsString('setup-php', $publishBlock);
+        $this->assertStringNotContainsString('setup-node', $publishBlock);
+        $this->assertStringNotContainsString('composer install', $publishBlock);
+        $this->assertStringNotContainsString('npm ci', $publishBlock);
+        $this->assertStringNotContainsString('npm run build', $publishBlock);
+
+        $this->assertSame(1, substr_count($workflow, 'secrets.GITHUB_TOKEN'));
+        $this->assertStringNotContainsString('secrets.GITHUB_TOKEN', $this->jobBlock($workflow, 'build'));
+        $this->assertStringNotContainsString('secrets.GITHUB_TOKEN', $this->jobBlock($workflow, 'host'));
+
+        foreach (['build', 'publish-assets', 'host'] as $jobName) {
+            foreach ($parsed['jobs'][$jobName]['steps'] as $step) {
+                if (str_starts_with($step['uses'] ?? '', 'actions/checkout@')) {
+                    $this->assertFalse($step['with']['persist-credentials'] ?? true, $jobName.' checkout must not persist credentials');
+                }
+            }
+        }
+
+        $this->assertStringContainsString('name: frontend-build', $this->jobBlock($workflow, 'build'));
+        $this->assertStringContainsString('path: public/build', $this->jobBlock($workflow, 'build'));
+        $this->assertStringContainsString('path: public/build', $this->jobBlock($workflow, 'host'));
+    }
+
+    public function test_publish_script_uses_unique_immutable_refs_and_token_credential_helper(): void
+    {
+        $script = $this->publishScript();
+        $base = $this->makeTempDir('taxi-publish-success-');
+
+        try {
+            $bin = $base.'/bin';
+            mkdir($bin, 0777, true);
+            $this->writeExecutable($bin.'/git', "#!/bin/sh\nprintf '%s\\n' \"\$*\" >> \"\$GIT_LOG\"\nexit 0\n");
+            $this->writeExecutable($bin.'/curl', <<<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$CURL_LOG"
+url=""
+for arg in "$@"; do
+  url="$arg"
+done
+status=200
+if [ -n "${CURL_FAIL_PATTERN:-}" ]; then
+  case "$url" in
+    *"$CURL_FAIL_PATTERN"*) status=404 ;;
+  esac
+fi
+printf '%s' "$status"
+SH);
+            $this->writeExecutable($bin.'/sleep', "#!/bin/sh\nexit 0\n");
+
+            $first = $this->runPublishScenario($base, $bin, $script, '1001', '1');
+            $second = $this->runPublishScenario($base, $bin, $script, '1001', '2');
+
+            $this->assertSame('assets-build-1001-1', $first['ref']);
+            $this->assertSame('assets-build-1001-2', $second['ref']);
+            $this->assertSame('https://cdn.jsdelivr.net/gh/kodmial/taxi@assets-build-1001-1', $first['url']);
+            $this->assertSame('https://cdn.jsdelivr.net/gh/kodmial/taxi@assets-build-1001-2', $second['url']);
+            $this->assertNotSame($first['url'], $second['url']);
+
+            foreach ([$first, $second] as $run) {
+                $this->assertTrue($run['process']->isSuccessful(), $run['process']->getErrorOutput());
+                $this->assertStringNotContainsString($run['token'], $run['gitLog']);
+                $this->assertStringNotContainsString($run['token'], $run['curlLog']);
+                $this->assertStringNotContainsString('--force', $run['gitLog']);
+                $this->assertStringNotContainsString('x-access-token:'.$run['token'], $run['gitLog']);
+                $this->assertStringContainsString('https://github.com/kodmial/taxi.git', $run['gitLog']);
+                $this->assertStringContainsString('HEAD:refs/heads/'.$run['ref'], $run['gitLog']);
+                $this->assertStringContainsString('credential.helper', $run['gitLog']);
+                $this->assertStringContainsString('git-credential-actions', $run['gitLog']);
+                $this->assertDoesNotMatchRegularExpression('/refs\/heads\/assets-build(?:\s|$)/', $run['gitLog']);
+
+                foreach (['manifest.json', 'assets/app.js', 'assets/app.css', 'fonts/app.woff2'] as $file) {
+                    $this->assertStringContainsString($run['url'].'/build/'.$file, $run['curlLog']);
+                }
+
+                $helper = $run['runnerTemp'].'/git-credential-actions';
+                $this->assertFileExists($helper);
+                $this->assertStringNotContainsString($run['token'], file_get_contents($helper));
+                $credential = new Process([$helper, 'get'], null, ['GITHUB_TOKEN' => $run['token']]);
+                $credential->mustRun();
+                $this->assertStringContainsString('username=x-access-token', $credential->getOutput());
+                $this->assertStringContainsString('password='.$run['token'], $credential->getOutput());
+            }
+
+            $this->assertStringNotContainsString('@assets-build-1001-2', $first['curlLog']);
+        } finally {
+            $this->removeDirectory($base);
+        }
+    }
+
+    public function test_publish_script_fails_when_any_manifest_asset_missing_from_cdn(): void
+    {
+        $script = $this->publishScript();
+        $base = $this->makeTempDir('taxi-publish-missing-asset-');
+
+        try {
+            $bin = $base.'/bin';
+            mkdir($bin, 0777, true);
+            $this->writeExecutable($bin.'/git', "#!/bin/sh\nprintf '%s\\n' \"\$*\" >> \"\$GIT_LOG\"\nexit 0\n");
+            $this->writeExecutable($bin.'/curl', <<<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$CURL_LOG"
+url=""
+for arg in "$@"; do
+  url="$arg"
+done
+status=200
+if [ -n "${CURL_FAIL_PATTERN:-}" ]; then
+  case "$url" in
+    *"$CURL_FAIL_PATTERN"*) status=404 ;;
+  esac
+fi
+printf '%s' "$status"
+SH);
+            $this->writeExecutable($bin.'/sleep', "#!/bin/sh\nexit 0\n");
+
+            $run = $this->runPublishScenario($base, $bin, $script, '1002', '1', 'fonts/app.woff2');
+
+            $this->assertFalse($run['process']->isSuccessful());
+            $this->assertSame('', $run['ref']);
+            $this->assertSame('', $run['url']);
+            $this->assertStringContainsString('CDN did not serve all 4 build files', $run['process']->getErrorOutput());
+
+            foreach (['manifest.json', 'assets/app.js', 'assets/app.css', 'fonts/app.woff2'] as $file) {
+                $this->assertStringContainsString('@assets-build-1002-1/build/'.$file, $run['curlLog']);
+            }
+        } finally {
+            $this->removeDirectory($base);
+        }
     }
 
     public function test_workflow_verifies_public_health_and_root_before_and_during_hold(): void
@@ -272,26 +448,182 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('cloudflared', $readme);
         $this->assertStringContainsString('trycloudflare.com', $readme);
         $this->assertStringContainsString('Pinggy fallback', $readme);
+        $this->assertStringContainsString('assets-build-<run_id>-<run_attempt>', $readme);
+        $this->assertStringContainsString('contents: read', $readme);
+        $this->assertStringContainsString('contents: write', $readme);
     }
 
     /**
      * @return array<string, string>
      */
-    private function workflowSteps(string $workflow): array
+    private function workflowSteps(string $workflow, string $job): array
     {
-        preg_match_all('/^      - name: (.+)$/m', $workflow, $matches, PREG_OFFSET_CAPTURE);
+        $block = $this->jobBlock($workflow, $job);
+        preg_match_all('/^      - name: (.+)$/m', $block, $matches, PREG_OFFSET_CAPTURE);
 
         $steps = [];
         $count = count($matches[0]);
         for ($i = 0; $i < $count; $i++) {
             $name = trim($matches[1][$i][0]);
             $start = $matches[0][$i][1];
-            $end = $i + 1 < $count ? $matches[0][$i + 1][1] : strlen($workflow);
-            $this->assertArrayNotHasKey($name, $steps, 'Duplicate workflow step name: '.$name);
-            $steps[$name] = substr($workflow, $start, $end - $start);
+            $end = $i + 1 < $count ? $matches[0][$i + 1][1] : strlen($block);
+            $this->assertArrayNotHasKey($name, $steps, 'Duplicate workflow step name in '.$job.': '.$name);
+            $steps[$name] = substr($block, $start, $end - $start);
         }
 
+        $this->assertNotEmpty($steps, 'No steps found for job '.$job);
+
         return $steps;
+    }
+
+    private function jobBlock(string $workflow, string $job): string
+    {
+        $jobsOffset = strpos($workflow, "jobs:\n");
+        $this->assertNotFalse($jobsOffset, 'Workflow has no jobs section');
+        $jobs = substr($workflow, $jobsOffset + strlen("jobs:\n"));
+
+        $pattern = '/^  '.preg_quote($job, '/').':\n(.*?)(?=^  [a-zA-Z0-9_-]+:\n|\z)/ms';
+        $this->assertSame(1, preg_match($pattern, $jobs, $matches), 'Missing job block: '.$job);
+
+        return $matches[1];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function parsedWorkflow(): array
+    {
+        if ($this->parsedWorkflow !== null) {
+            return $this->parsedWorkflow;
+        }
+
+        $workflowPath = $this->root.'/.github/workflows/test-hosting.yml';
+        $parse = new Process([
+            'ruby',
+            '-ryaml',
+            '-rjson',
+            '-e',
+            'puts JSON.generate(YAML.load_file(ARGV[0]))',
+            $workflowPath,
+        ]);
+        $parse->mustRun();
+
+        $this->parsedWorkflow = json_decode($parse->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+
+        return $this->parsedWorkflow;
+    }
+
+    private function publishScript(): string
+    {
+        foreach ($this->parsedWorkflow()['jobs']['publish-assets']['steps'] as $step) {
+            if (($step['name'] ?? '') === 'Publish frontend assets to immutable CDN ref') {
+                return $step['run'];
+            }
+        }
+
+        $this->fail('Missing publish step in workflow');
+    }
+
+    /**
+     * @return array{process: Process, gitLog: string, curlLog: string, githubOutput: string, runnerTemp: string, token: string, ref: string, url: string}
+     */
+    private function runPublishScenario(string $base, string $bin, string $script, string $runId, string $attempt, ?string $failPattern = null): array
+    {
+        $scenario = $base.'/run-'.$runId.'-'.$attempt;
+        $runnerTemp = $scenario.'/runner-temp';
+        $build = $runnerTemp.'/assets-build/build';
+        mkdir($build.'/assets', 0777, true);
+        mkdir($build.'/fonts', 0777, true);
+        file_put_contents($build.'/manifest.json', json_encode([
+            'resources/js/app.js' => ['file' => 'assets/app.js', 'src' => 'resources/js/app.js', 'isEntry' => true],
+            'resources/css/app.css' => ['file' => 'assets/app.css', 'src' => 'resources/css/app.css', 'isEntry' => true],
+            'resources/fonts/app.woff2' => ['file' => 'fonts/app.woff2', 'src' => 'resources/fonts/app.woff2'],
+        ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+        file_put_contents($build.'/assets/app.js', 'console.log("taxi");');
+        file_put_contents($build.'/assets/app.css', 'body{margin:0}');
+        file_put_contents($build.'/fonts/app.woff2', 'mock-font');
+
+        $scriptPath = $scenario.'/publish.sh';
+        file_put_contents($scriptPath, $script);
+        $githubOutput = $scenario.'/github-output';
+        $gitLog = $scenario.'/git.log';
+        $curlLog = $scenario.'/curl.log';
+        $token = 'ghs_mock_secret_token_should_never_appear_in_args';
+
+        $env = array_merge(getenv(), [
+            'PATH' => $bin.':'.(getenv('PATH') ?: '/usr/bin:/bin'),
+            'RUNNER_TEMP' => $runnerTemp,
+            'GITHUB_OUTPUT' => $githubOutput,
+            'GITHUB_REPOSITORY' => 'kodmial/taxi',
+            'GITHUB_RUN_ID' => $runId,
+            'GITHUB_RUN_ATTEMPT' => $attempt,
+            'GITHUB_SHA' => '0123456789abcdef0123456789abcdef01234567',
+            'GITHUB_TOKEN' => $token,
+            'GIT_LOG' => $gitLog,
+            'CURL_LOG' => $curlLog,
+        ]);
+        if ($failPattern !== null) {
+            $env['CURL_FAIL_PATTERN'] = $failPattern;
+        }
+
+        $process = new Process(['bash', $scriptPath], $scenario, $env);
+        $process->run();
+
+        return [
+            'process' => $process,
+            'gitLog' => is_file($gitLog) ? file_get_contents($gitLog) : '',
+            'curlLog' => is_file($curlLog) ? file_get_contents($curlLog) : '',
+            'githubOutput' => is_file($githubOutput) ? file_get_contents($githubOutput) : '',
+            'runnerTemp' => $runnerTemp,
+            'token' => $token,
+            'ref' => $this->outputValue($githubOutput, 'asset_ref'),
+            'url' => $this->outputValue($githubOutput, 'asset_url'),
+        ];
+    }
+
+    private function outputValue(string $path, string $key): string
+    {
+        if (! is_file($path)) {
+            return '';
+        }
+
+        if (preg_match('/^'.preg_quote($key, '/').'=(.*)$/m', file_get_contents($path), $matches)) {
+            return $matches[1];
+        }
+
+        return '';
+    }
+
+    private function makeTempDir(string $prefix): string
+    {
+        $dir = sys_get_temp_dir().'/'.$prefix.bin2hex(random_bytes(6));
+        mkdir($dir, 0777, true);
+
+        return $dir;
+    }
+
+    private function writeExecutable(string $path, string $contents): void
+    {
+        file_put_contents($path, $contents);
+        chmod($path, 0755);
+    }
+
+    private function removeDirectory(string $dir): void
+    {
+        if (! is_dir($dir)) {
+            return;
+        }
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+
+        foreach ($iterator as $item) {
+            $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+        }
+
+        rmdir($dir);
     }
 
     private function read(string $relativePath): string

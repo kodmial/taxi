@@ -25,17 +25,143 @@ on:
         value: ${{ jobs.host.outputs.base_url }}
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: test-hosting-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  build:
+    name: Build frontend assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Upload frontend build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: public/build
+          if-no-files-found: error
+
+  publish-assets:
+    name: Publish immutable frontend assets to CDN
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: build
+    permissions:
+      contents: write
+    outputs:
+      asset_ref: ${{ steps.publish.outputs.asset_ref }}
+      asset_url: ${{ steps.publish.outputs.asset_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download frontend build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+          path: ${{ runner.temp }}/assets-build/build
+
+      - name: Publish frontend assets to immutable CDN ref
+        id: publish
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          assets_dir="$RUNNER_TEMP/assets-build"
+          if [ ! -f "$assets_dir/build/manifest.json" ]; then
+            echo "Missing build/manifest.json in frontend build artifact" >&2
+            exit 1
+          fi
+          if [ -z "${GITHUB_RUN_ID:-}" ] || [ -z "${GITHUB_RUN_ATTEMPT:-}" ]; then
+            echo "GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT are required for an immutable asset ref" >&2
+            exit 1
+          fi
+          asset_ref="assets-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cd "$assets_dir"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan "$asset_ref"
+          git add -A
+          git commit -q -m "Publish frontend assets for ${GITHUB_SHA}"
+          credential_helper="$RUNNER_TEMP/git-credential-actions"
+          cat > "$credential_helper" <<'HELPER'
+          #!/bin/sh
+          if [ "$1" = "get" ]; then
+            printf 'username=x-access-token\n'
+            printf 'password=%s\n' "$GITHUB_TOKEN"
+          fi
+          HELPER
+          chmod +x "$credential_helper"
+          git config --local credential.helper "$credential_helper"
+          GIT_TERMINAL_PROMPT=0 git push "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${asset_ref}"
+          asset_url="https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${asset_ref}"
+          asset_files=()
+          while IFS= read -r relative; do
+            asset_files+=("$relative")
+          done < <(cd "$assets_dir/build" && find . -type f -print | LC_ALL=C sort)
+          if [ "${#asset_files[@]}" -eq 0 ]; then
+            echo "No frontend build files found to verify on the CDN" >&2
+            exit 1
+          fi
+          verified=false
+          for attempt in $(seq 1 30); do
+            pending=()
+            for relative in "${asset_files[@]}"; do
+              relative="${relative#./}"
+              url="${asset_url}/build/${relative}"
+              status=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$url" || true)
+              if [ "$status" != "200" ]; then
+                pending+=("$url (HTTP $status)")
+              fi
+            done
+            if [ "${#pending[@]}" -eq 0 ]; then
+              verified=true
+              break
+            fi
+            echo "Waiting for all CDN assets (attempt ${attempt}): ${pending[*]}" >&2
+            sleep 2
+          done
+          if [ "$verified" != "true" ]; then
+            echo "CDN did not serve all ${#asset_files[@]} build files with HTTP 200" >&2
+            exit 1
+          fi
+          echo "asset_ref=$asset_ref" >> "$GITHUB_OUTPUT"
+          echo "asset_url=$asset_url" >> "$GITHUB_OUTPUT"
+          echo "Published frontend assets for $GITHUB_SHA to $asset_ref"
+          echo "Verified ${#asset_files[@]} CDN files at ${asset_url}/build/"
+
   host:
     name: Host temporary test environment
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    needs:
+      - build
+      - publish-assets
     outputs:
       base_url: ${{ steps.tunnel.outputs.base_url }}
     env:
@@ -49,7 +175,8 @@ jobs:
       TRUSTED_PROXIES: 127.0.0.1
       MOBILE_USER_AGENT: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
       YANDEX_MAPS_API_KEY: ${{ secrets.YANDEX_MAPS_API_KEY }}
-      ASSET_URL: https://cdn.jsdelivr.net/gh/${{ github.repository }}@assets-build
+      ASSET_URL: ${{ needs.publish-assets.outputs.asset_url }}
+      ASSET_REF: ${{ needs.publish-assets.outputs.asset_ref }}
     steps:
       - name: Validate duration input
         id: duration
@@ -68,6 +195,14 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download frontend build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+          path: public/build
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -77,70 +212,8 @@ jobs:
           coverage: none
           tools: composer:v2
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: package-lock.json
-
       - name: Install PHP dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
-
-      - name: Install Node dependencies
-        run: npm ci
-
-      - name: Build frontend
-        run: npm run build
-
-      - name: Publish frontend assets to CDN branch
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          assets_dir="$RUNNER_TEMP/assets-build"
-          rm -rf "$assets_dir"
-          mkdir -p "$assets_dir/build"
-          cp -a public/build/. "$assets_dir/build/"
-          if [ ! -f "$assets_dir/build/manifest.json" ]; then
-            echo "Missing public/build/manifest.json after frontend build" >&2
-            exit 1
-          fi
-          cd "$assets_dir"
-          git init -q
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -q --orphan assets-build
-          git add -A
-          git commit -q -m "Publish frontend assets for ${GITHUB_SHA}"
-          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/assets-build
-          js_file=$(node -e 'const m = require("./build/manifest.json"); process.stdout.write(m["resources/js/app.js"]?.file ?? "");')
-          if [ -z "$js_file" ]; then
-            echo "Unable to resolve the main JavaScript asset from build/manifest.json" >&2
-            exit 1
-          fi
-          cdn_url="https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@assets-build/build/${js_file}"
-          if [ "${ASSET_URL%/}/build/${js_file}" != "$cdn_url" ]; then
-            echo "ASSET_URL does not match expected CDN URL $cdn_url" >&2
-            exit 1
-          fi
-          js_url="$cdn_url"
-          ready=false
-          for _ in $(seq 1 30); do
-            status=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$js_url" || true)
-            if [ "$status" = "200" ]; then
-              ready=true
-              break
-            fi
-            sleep 2
-          done
-          if [ "$ready" != "true" ]; then
-            echo "CDN did not serve $js_url with HTTP 200 (last HTTP $status)" >&2
-            exit 1
-          fi
-          echo "Published frontend assets for $GITHUB_SHA to assets-build"
-          echo "CDN asset: $js_url"
 
       - name: Generate APP_KEY if missing
         shell: bash
