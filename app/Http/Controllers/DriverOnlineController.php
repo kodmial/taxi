@@ -44,11 +44,24 @@ class DriverOnlineController extends Controller
             return $this->stateResponse($request, $online);
         }
 
-        if ($this->hasActiveOrder($driver)) {
+        $updated = $driver->getConnection()->transaction(function () use ($driver, $online) {
+            $lockedDriver = User::query()
+                ->whereKey($driver->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($this->hasActiveOrder($lockedDriver)) {
+                return false;
+            }
+
+            $lockedDriver->forceFill(['is_online' => $online])->save();
+
+            return true;
+        });
+
+        if (! $updated) {
             return $this->conflict($request, __('Driver cannot change online status while an order is active.'));
         }
-
-        $driver->forceFill(['is_online' => $online])->save();
 
         return $this->stateResponse($request, $online);
     }
@@ -84,10 +97,6 @@ class DriverOnlineController extends Controller
             $decoded = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             $this->invalidPayload($request, __('The request payload must be valid JSON.'));
-        }
-
-        if ($decoded === []) {
-            return;
         }
 
         if (! $decoded instanceof stdClass) {

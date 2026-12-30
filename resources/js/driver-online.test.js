@@ -165,10 +165,10 @@ describe('driver online csrf and fetch contract', () => {
         expect(result).toEqual({ ok: true, status: 200, payload: { is_online: true } });
         expect(page.stateElement.getAttribute('data-driver-online-state')).toBe('online');
         expect(page.stateElement.textContent).toBe('Online');
-        expect(page.onlineForm.hidden).toBe(false);
-        expect(page.offlineForm.hidden).toBe(true);
-        expect(page.onlineButton.disabled).toBe(false);
-        expect(page.offlineButton.disabled).toBe(true);
+        expect(page.onlineForm.hidden).toBe(true);
+        expect(page.offlineForm.hidden).toBe(false);
+        expect(page.onlineButton.disabled).toBe(true);
+        expect(page.offlineButton.disabled).toBe(false);
         expect(page.errorElement.hidden).toBe(true);
         expect(page.errorElement.textContent).toBe('');
     });
@@ -191,8 +191,8 @@ describe('driver online csrf and fetch contract', () => {
         expect(result.ok).toBe(true);
         expect(page.stateElement.getAttribute('data-driver-online-state')).toBe('offline');
         expect(page.stateElement.textContent).toBe('Offline');
-        expect(page.onlineForm.hidden).toBe(true);
-        expect(page.offlineForm.hidden).toBe(false);
+        expect(page.onlineForm.hidden).toBe(false);
+        expect(page.offlineForm.hidden).toBe(true);
     });
 
     it('falls back to the requested state when a successful response has no JSON body', async () => {

@@ -37,7 +37,7 @@ export function applyOnlineState(root, isOnline) {
 
     root.querySelectorAll('[data-driver-online-form]').forEach((form) => {
         const formState = form.getAttribute('data-driver-online-form');
-        const active = formState === nextState;
+        const active = formState !== nextState;
         form.hidden = !active;
 
         const button = form.querySelector?.('button[type="submit"]');
