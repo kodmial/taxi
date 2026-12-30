@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\Client\ActiveOrderController as ClientActiveOrderController;
+use App\Http\Controllers\Client\HomeController as ClientHomeController;
 use App\Http\Controllers\Driver\ActiveOrderController;
 use App\Http\Controllers\Driver\AvailableOrdersController;
 use App\Http\Controllers\Driver\HomeController;
@@ -97,8 +99,9 @@ Route::middleware(['auth', 'role:client'])->post('/api/orders', [OrderController
 Route::middleware(['auth', 'role:client'])->prefix('client')->name('client.')->group(function () {
     Route::post('/orders/{order}/cancel', [OrderCancellationController::class, 'cancel'])
         ->name('orders.cancel');
-    Route::get('/', fn () => view('client.home'))->name('home');
-    Route::get('/{any}', fn () => view('client.home'))->where('any', '.*');
+    Route::get('/', [ClientHomeController::class, 'index'])->name('home');
+    Route::get('/orders/active', [ClientActiveOrderController::class, 'show'])->name('orders.active');
+    Route::get('/{any}', [ClientHomeController::class, 'index'])->where('any', '.*');
 });
 
 Route::middleware(['auth', 'role:driver'])->get('/api/orders/available', [AvailableOrdersController::class, 'index'])

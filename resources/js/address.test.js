@@ -852,6 +852,136 @@ describe('address form DOM events and map discovery', () => {
         geo.stopGeolocationWatch();
     });
 
+    it('shows API validation errors and disables the submit button on active order conflicts', async () => {
+        const { address, geo } = await load();
+        const errorHarness = createHarness({
+            controllerOptions: {
+                fetch: vi.fn().mockResolvedValue({
+                    ok: false,
+                    status: 422,
+                    json: async () => ({ errors: { pickup_address: ['Invalid pickup.'] } }),
+                }),
+            },
+        });
+        const errorController = address.createAddressForm(errorHarness.form, errorHarness.options);
+        errorController.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        errorController.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+
+        const invalid = await errorController.submit(null);
+        expect(invalid.ok).toBe(false);
+        expect(errorHarness.globalError.textContent).toBe('Invalid pickup.');
+        errorController.destroy();
+
+        const conflictHarness = createHarness({
+            controllerOptions: {
+                fetch: vi.fn().mockResolvedValue({
+                    ok: false,
+                    status: 409,
+                    json: async () => ({ message: 'Client [1] already has an active order.' }),
+                }),
+            },
+        });
+        const conflictController = address.createAddressForm(conflictHarness.form, conflictHarness.options);
+        conflictController.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        conflictController.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+
+        const conflict = await conflictController.submit(null);
+        expect(conflict.ok).toBe(false);
+        expect(conflictHarness.globalError.textContent).toBe('Client [1] already has an active order.');
+        expect(conflictHarness.form.getAttribute('data-address-conflict')).toBe('true');
+        expect(conflictHarness.submit.disabled).toBe(true);
+        conflictController.destroy();
+
+        const fallbackConflictHarness = createHarness({
+            controllerOptions: {
+                fetch: vi.fn().mockResolvedValue({
+                    ok: false,
+                    status: 409,
+                    json: async () => ({}),
+                }),
+            },
+        });
+        const fallbackConflict = address.createAddressForm(
+            fallbackConflictHarness.form,
+            fallbackConflictHarness.options,
+        );
+        fallbackConflict.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        fallbackConflict.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+        await fallbackConflict.submit(null);
+        expect(fallbackConflictHarness.globalError.textContent).toBe(address.ORDER_CONFLICT_MESSAGE);
+        fallbackConflict.destroy();
+
+        geo.stopGeolocationWatch();
+    });
+
+    it('redirects to the client active order page after successful order creation', async () => {
+        const { address, geo } = await load();
+        const location = { assign: vi.fn() };
+        const harness = createHarness({
+            controllerOptions: {
+                fetch: vi.fn().mockResolvedValue({
+                    ok: true,
+                    status: 201,
+                    json: async () => ({ id: 9 }),
+                }),
+                location,
+            },
+        });
+        harness.form.setAttribute('data-address-redirect-url', '/client/orders/active');
+        const controller = address.createAddressForm(harness.form, harness.options);
+        controller.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        controller.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+
+        const result = await controller.submit(null);
+        expect(result.ok).toBe(true);
+        expect(location.assign).toHaveBeenCalledWith('/client/orders/active');
+        controller.destroy();
+
+        const hrefLocation = {};
+        const hrefHarness = createHarness({
+            controllerOptions: {
+                fetch: vi.fn().mockResolvedValue({
+                    ok: true,
+                    status: 201,
+                    json: async () => ({ id: 10 }),
+                }),
+                location: hrefLocation,
+                redirectUrl: '/client/orders/active',
+            },
+        });
+        const hrefController = address.createAddressForm(hrefHarness.form, hrefHarness.options);
+        hrefController.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        hrefController.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+        await hrefController.submit(null, { location: hrefLocation });
+        expect(hrefLocation.href).toBe('/client/orders/active');
+        hrefController.destroy();
+
+        const brokenLocation = {
+            assign() {
+                throw new Error('blocked');
+            },
+        };
+        const brokenHarness = createHarness({
+            controllerOptions: {
+                fetch: vi.fn().mockResolvedValue({
+                    ok: true,
+                    status: 201,
+                    json: async () => ({ id: 11 }),
+                }),
+                location: brokenLocation,
+                redirectUrl: '/client/orders/active',
+            },
+        });
+        const brokenController = address.createAddressForm(brokenHarness.form, brokenHarness.options);
+        brokenController.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        brokenController.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+        const broken = await brokenController.submit(null);
+        expect(broken.ok).toBe(true);
+        brokenController.destroy();
+
+        geo.stopGeolocationWatch();
+    });
+
     it('attaches to map elements and responds to map initialization events', async () => {
         const { address, geo } = await load();
         const ymaps = createYmaps(async (request) => geocodeCollection([
