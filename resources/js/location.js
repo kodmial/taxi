@@ -99,12 +99,52 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
 
     const requestOptions = { ...options, document: root };
 
+    let lastSentAt = 0;
+    let inFlight = false;
+    let pending = null;
+    let timer = null;
+
+    const flush = async () => {
+        if (inFlight || !pending) {
+            return;
+        }
+
+        const { latitude, longitude } = pending;
+        pending = null;
+        inFlight = true;
+        lastSentAt = Date.now();
+
+        try {
+            await updateLocation(latitude, longitude, requestOptions);
+        } finally {
+            inFlight = false;
+
+            if (pending && !timer) {
+                const delay = Math.max(0, 1000 - (Date.now() - lastSentAt));
+                timer = setTimeout(() => {
+                    timer = null;
+                    void flush();
+                }, delay);
+            }
+        }
+    };
+
     return geolocation.watchPosition(
         (position) => {
-            const latitude = position && position.coords ? position.coords.latitude : null;
-            const longitude = position && position.coords ? position.coords.longitude : null;
+            pending = {
+                latitude: position && position.coords ? position.coords.latitude : null,
+                longitude: position && position.coords ? position.coords.longitude : null,
+            };
 
-            void updateLocation(latitude, longitude, requestOptions);
+            if (!inFlight && !timer && Date.now() - lastSentAt >= 1000) {
+                void flush();
+            } else if (!timer) {
+                const delay = Math.max(0, 1000 - (Date.now() - lastSentAt));
+                timer = setTimeout(() => {
+                    timer = null;
+                    void flush();
+                }, delay);
+            }
         },
         undefined,
         {

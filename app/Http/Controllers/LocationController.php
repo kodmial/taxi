@@ -19,12 +19,21 @@ class LocationController extends Controller
         ]);
 
         $user = $request->user();
-        $location = UserLocation::query()->firstOrNew(['user_id' => $user->id]);
-        $location->latitude = (float) $validated['latitude'];
-        $location->longitude = (float) $validated['longitude'];
-        $location->save();
 
-        $location->refresh();
+        UserLocation::query()->upsert(
+            [
+                'user_id' => $user->id,
+                'latitude' => (float) $validated['latitude'],
+                'longitude' => (float) $validated['longitude'],
+                'updated_at' => now(),
+            ],
+            ['user_id'],
+            ['latitude', 'longitude', 'updated_at'],
+        );
+
+        $location = UserLocation::query()
+            ->where('user_id', $user->id)
+            ->firstOrFail();
 
         return response()->json([
             'latitude' => $location->latitude,
