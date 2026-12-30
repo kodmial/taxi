@@ -10,6 +10,7 @@ import {
 export const NAVIGATION_ERROR_MESSAGE = 'Недостаточно координат для построения маршрута';
 export const NAVIGATION_ALLOWED_STATUSES = Object.freeze(['accepted', 'arrived', 'in_progress']);
 export const NAVIGATION_POSITION_MAX_AGE_MS = 60_000;
+export const NAVIGATION_POSITION_FUTURE_TOLERANCE_MS = 5_000;
 export const NAVIGATION_FALLBACK_TIMEOUT_MS = 1500;
 export const NAVIGATION_GEO_OPTIONS = Object.freeze({
     enableHighAccuracy: true,
@@ -134,7 +135,9 @@ export function isNavigationPositionFresh(
         return false;
     }
 
-    return nowMs - timestamp <= limit;
+    const age = nowMs - timestamp;
+
+    return age <= limit && age >= -NAVIGATION_POSITION_FUTURE_TOLERANCE_MS;
 }
 
 /**
@@ -905,14 +908,7 @@ export function createRouteNavigationController(element, options = {}) {
                 geolocation.getCurrentPosition(
                     (position) => {
                         watching = false;
-                        const normalized = normalizePosition(
-                            position?.coords ?? position,
-                            now(),
-                        );
-
-                        if (normalized) {
-                            handlePosition(normalized, 'geolocation');
-                        }
+                        handlePosition(position?.coords ?? position, 'geolocation');
                     },
                     () => {
                         watching = false;
@@ -980,6 +976,9 @@ export function createRouteNavigationController(element, options = {}) {
 
         if (!available) {
             pendingNavigation = false;
+            if (activeNavigation && typeof activeNavigation.cancel === 'function') {
+                activeNavigation.cancel('unavailable');
+            }
             element.hidden = true;
             writeAttribute(element, 'data-route-navigation-state', 'unavailable');
             setDisabled(button, true);
@@ -995,6 +994,9 @@ export function createRouteNavigationController(element, options = {}) {
 
         if (!target) {
             pendingNavigation = false;
+            if (activeNavigation && typeof activeNavigation.cancel === 'function') {
+                activeNavigation.cancel('invalid-target');
+            }
             targetElements.forEach((node) => {
                 node.textContent = '';
             });
@@ -1045,7 +1047,14 @@ export function createRouteNavigationController(element, options = {}) {
         const nowMs = now();
         const normalized = normalizePosition(candidate, nowMs);
 
-        if (!normalized || !isNavigationPositionFresh(normalized, nowMs, maxAgeMs)) {
+        if (!normalized) {
+            if (!freshDriverPosition()) {
+                handleGeolocationError();
+            }
+            return false;
+        }
+
+        if (!isNavigationPositionFresh(normalized, nowMs, maxAgeMs)) {
             return false;
         }
 
