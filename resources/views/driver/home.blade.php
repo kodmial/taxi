@@ -16,6 +16,7 @@
         class="min-w-0 max-w-full space-y-4"
         data-driver-home
         data-active-order-url="{{ route('driver.orders.active') }}"
+        data-available-orders-url="{{ route('orders.available') }}"
         data-location-track
         data-order-poll
         data-order-poll-state="idle"
@@ -23,7 +24,7 @@
         <p class="text-sm text-taxi-danger" data-location-error role="alert" hidden></p>
 
         <x-card padding="sm">
-            <x-map height="h-64" :label="__('Driver map')" data-driver-map />
+            <x-map height="h-64" :label="__('Driver map')" data-driver-map data-available-orders-map />
         </x-card>
 
         <x-card padding="lg">
@@ -85,6 +86,34 @@
                     <x-button type="submit" variant="secondary" class="w-full">{{ __('Log out') }}</x-button>
                 </form>
             </div>
+        </x-card>
+
+        <x-card
+            padding="lg"
+            data-available-orders
+            data-available-orders-panel
+            data-available-orders-url="{{ route('orders.available') }}"
+            data-available-orders-state="{{ $isOnline ? 'idle' : 'offline' }}"
+            data-network-error="{{ __('Connection lost. Retrying shortly.') }}"
+            data-load-error="{{ __('Unable to update available orders. Retrying shortly.') }}"
+            data-forbidden-error="{{ __('You do not have access to available orders.') }}"
+        >
+            <h2 class="text-lg font-semibold">{{ __('Available orders') }}</h2>
+            <p class="mt-2 text-sm text-taxi-muted">
+                {{ __('Available ride requests appear automatically while you are online and free.') }}
+            </p>
+            <p
+                class="mt-2 text-sm text-taxi-muted"
+                role="status"
+                aria-live="polite"
+                data-available-orders-indicator
+                hidden
+            ></p>
+            <p class="mt-2 text-sm text-taxi-danger" data-available-orders-error role="alert" hidden></p>
+            <p class="mt-3 text-sm text-taxi-muted" data-available-orders-empty hidden>
+                {{ __('No available orders right now.') }}
+            </p>
+            <ul class="mt-3 space-y-3" data-available-orders-list aria-live="polite" hidden></ul>
         </x-card>
 
         <x-card padding="sm">

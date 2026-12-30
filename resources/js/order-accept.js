@@ -1,5 +1,6 @@
 import { redirectToActiveOrder } from './driver-home.js';
 import { readCsrfToken, redirectToLogin } from './driver-online.js';
+import { DRIVER_ORDER_ACCEPTED_EVENT, dispatchDriverEvent } from './driver-events.js';
 
 export const ORDER_ACCEPT_ENDPOINT_PREFIX = '/api/orders/';
 
@@ -162,6 +163,10 @@ export async function submitOrderAcceptForm(form, options = {}) {
     }
 
     showAcceptError(form, '', root);
+    dispatchDriverEvent(root, DRIVER_ORDER_ACCEPTED_EVENT, {
+        orderId: options.orderId,
+        payload: result.payload,
+    });
 
     if (options.redirect !== false) {
         redirectToActiveOrder(options.location ?? resolveLocation());
@@ -173,6 +178,7 @@ export async function submitOrderAcceptForm(form, options = {}) {
 }
 
 const inFlightForms = new WeakSet();
+const initializedAcceptForms = new WeakSet();
 
 export function initOrderAcceptForms(root = typeof document !== 'undefined' ? document : null, options = {}) {
     if (!root || typeof root.querySelectorAll !== 'function') {
@@ -180,6 +186,12 @@ export function initOrderAcceptForms(root = typeof document !== 'undefined' ? do
     }
 
     root.querySelectorAll('[data-order-accept-form]').forEach((form) => {
+        if (initializedAcceptForms.has(form)) {
+            return;
+        }
+
+        initializedAcceptForms.add(form);
+
         form.addEventListener('submit', (event) => {
             event.preventDefault();
 
