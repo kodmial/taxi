@@ -183,14 +183,62 @@ function resolveDriverHomeUrl(form, root, options = {}) {
     return readAttribute(root, 'data-driver-home-url') || ORDER_CANCEL_DRIVER_HOME_PATH;
 }
 
-function resolveRedirectTarget(payload, fallback) {
-    const redirect = typeof payload?.redirect === 'string' ? payload.redirect.trim() : '';
+/**
+ * Characters browsers normalize while parsing a URL: backslashes become
+ * forward slashes for special schemes and tab/CR/LF are stripped, so a value
+ * such as "/\evil.example" would be navigated as "//evil.example" and leave
+ * the current origin.
+ */
+const UNSAFE_REDIRECT_CHARACTERS = /[\\\u0000-\u001f\u007f]/;
 
-    if (redirect.startsWith('/') && !redirect.startsWith('//')) {
-        return redirect;
+function resolveRedirectOrigin(location) {
+    const source = location ?? resolveLocation();
+    const base = typeof source?.origin === 'string' && source.origin !== ''
+        ? source.origin
+        : (typeof source?.href === 'string' ? source.href : '');
+
+    if (base === '') {
+        return null;
     }
 
-    return fallback;
+    try {
+        const origin = new URL(base).origin;
+
+        // Opaque origins (e.g. "null") cannot be compared meaningfully.
+        return typeof origin === 'string' && origin !== '' && origin !== 'null'
+            ? origin
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+function isSameOriginRedirect(redirect, origin) {
+    if (origin === null) {
+        return true;
+    }
+
+    try {
+        return new URL(redirect, origin).origin === origin;
+    } catch {
+        return false;
+    }
+}
+
+function resolveRedirectTarget(payload, fallback, location = null) {
+    const redirect = typeof payload?.redirect === 'string' ? payload.redirect.trim() : '';
+
+    if (!redirect.startsWith('/') || redirect.startsWith('//')) {
+        return fallback;
+    }
+
+    if (UNSAFE_REDIRECT_CHARACTERS.test(redirect)) {
+        return fallback;
+    }
+
+    return isSameOriginRedirect(redirect, resolveRedirectOrigin(location))
+        ? redirect
+        : fallback;
 }
 
 function findOrderPoller(page) {
@@ -428,12 +476,14 @@ export async function submitOrderCancelForm(form, options = {}) {
 
     if (options.redirect !== false) {
         if (driver) {
+            const location = options.location ?? resolveLocation();
             const target = resolveRedirectTarget(
                 result.payload,
                 resolveDriverHomeUrl(form, root, options),
+                location,
             );
 
-            redirectToDriverHome(options.location ?? resolveLocation(), target);
+            redirectToDriverHome(location, target);
         } else {
             redirectToClientHome(
                 options.location ?? resolveLocation(),
