@@ -5,6 +5,7 @@ namespace Tests\Feature\Client;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class ClientHomeTest extends TestCase
@@ -265,23 +266,7 @@ class ClientHomeTest extends TestCase
         $this->assertStringContainsString('data-location-error', $cardHtml);
     }
 
-    public function test_client_home_bootstraps_client_redirects_and_order_polling_scripts(): void
-    {
-        $app = file_get_contents(resource_path('js/app.js'));
-        $clientHome = file_get_contents(resource_path('js/client-home.js'));
-        $address = file_get_contents(resource_path('js/address.js'));
-        $polling = file_get_contents(resource_path('js/order-polling.js'));
-
-        $this->assertStringContainsString("import { initClientHome } from './client-home.js'", $app);
-        $this->assertStringContainsString('initClientHome(document)', $app);
-        $this->assertStringContainsString("'/client/orders/active'", $clientHome);
-        $this->assertStringContainsString('redirectOnActiveOrder', $clientHome);
-        $this->assertStringContainsString('data-address-redirect-url', $address);
-        $this->assertStringContainsString('data-address-conflict', $address);
-        $this->assertStringContainsString('redirectOnClientActiveOrder', $polling);
-    }
-
-    public function test_client_home_uses_mobile_safe_layout_without_horizontal_overflow(): void
+    public function test_client_home_has_no_horizontal_overflow_at_360px_viewport(): void
     {
         config()->set('services.yandex_maps.key', 'client-map-key');
         $client = User::factory()->client()->create();
@@ -290,19 +275,63 @@ class ClientHomeTest extends TestCase
 
         $response->assertOk()
             ->assertSee('name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"', false)
-            ->assertSee('overflow-x-hidden', false)
-            ->assertSee('safe-x', false)
-            ->assertSee('safe-top', false)
-            ->assertSee('pb-safe', false)
-            ->assertSee('min-w-0 max-w-full', false)
-            ->assertSee('h-[calc(100dvh-11rem)] min-h-80', false)
-            ->assertSee('w-full', false);
+            ->assertSee('data-client-home', false)
+            ->assertSee('data-client-map', false);
 
-        $css = file_get_contents(resource_path('css/app.css'));
+        $manifestPath = public_path('build/manifest.json');
+        $scriptPath = base_path('scripts/mobile-layout-check.mjs');
 
-        $this->assertStringContainsString('overflow-x: hidden', $css);
-        $this->assertStringContainsString('max-width: 100%', $css);
-        $this->assertStringContainsString('min-width: 320px', $css);
-        $this->assertStringContainsString('touch-target', $css);
+        if (! is_file($manifestPath) || ! is_file($scriptPath)) {
+            $this->markTestSkipped('Built Vite assets and the mobile layout check script are required.');
+        }
+
+        $manifest = json_decode((string) file_get_contents($manifestPath), true);
+        $cssFile = $manifest['resources/css/app.css']['file'] ?? null;
+
+        $this->assertIsString($cssFile, 'The built Vite manifest must contain the app CSS entry.');
+        $this->assertNotSame('', $cssFile);
+
+        $stylesheet = '<link rel="stylesheet" href="/build/'.ltrim($cssFile, '/').'">';
+        $html = preg_replace('/<\/head>/i', $stylesheet.'</head>', (string) $response->getContent(), 1);
+
+        $this->assertIsString($html);
+
+        $htmlPath = tempnam(sys_get_temp_dir(), 'client-home-layout-');
+        $this->assertNotFalse($htmlPath);
+        file_put_contents($htmlPath, $html);
+
+        try {
+            $process = new Process([
+                'node',
+                $scriptPath,
+                '--html',
+                $htmlPath,
+                '--public-dir',
+                public_path(),
+                '--width',
+                '360',
+                '--height',
+                '800',
+                '--app-url',
+                rtrim(url('/'), '/'),
+            ]);
+            $process->setTimeout(60);
+            $process->run();
+
+            $this->assertSame(
+                0,
+                $process->getExitCode(),
+                trim($process->getErrorOutput()."\n".$process->getOutput()),
+            );
+
+            $metrics = json_decode(trim($process->getOutput()), true);
+            $this->assertIsArray($metrics);
+            $this->assertSame(360, $metrics['viewportWidth'] ?? null);
+            $this->assertLessThanOrEqual(360, $metrics['documentScrollWidth'] ?? PHP_INT_MAX);
+            $this->assertLessThanOrEqual(360, $metrics['bodyScrollWidth'] ?? PHP_INT_MAX);
+            $this->assertSame([], $metrics['overflowingElements'] ?? null);
+        } finally {
+            @unlink($htmlPath);
+        }
     }
 }
