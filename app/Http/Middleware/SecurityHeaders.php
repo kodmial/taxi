@@ -27,17 +27,40 @@ class SecurityHeaders
         $response->headers->set('X-Frame-Options', 'DENY');
 
         // Content-Security-Policy: restrictive policy with Yandex Maps allowlist
+        $assetOrigin = '';
+        $assetUrl = config('app.asset_url');
+        if (is_string($assetUrl) && $assetUrl !== '') {
+            $parts = parse_url($assetUrl);
+            if (is_array($parts) && isset($parts['scheme'], $parts['host'])) {
+                $assetOrigin = $parts['scheme'].'://'.$parts['host'];
+                if (isset($parts['port'])) {
+                    $assetOrigin .= ':'.$parts['port'];
+                }
+            }
+        }
+
+        $scriptSources = "script-src 'self' https://api-maps.yandex.ru";
+        $styleSources = "style-src 'self'";
+        $imageSources = "img-src 'self'";
+        $fontSources = "font-src 'self'";
+        if ($assetOrigin !== '') {
+            $scriptSources .= ' '.$assetOrigin;
+            $styleSources .= ' '.$assetOrigin;
+            $imageSources .= ' '.$assetOrigin;
+            $fontSources .= ' '.$assetOrigin;
+        }
+
         $csp = [
             "default-src 'self'",
             "base-uri 'self'",
             "form-action 'self'",
             "object-src 'none'",
             "frame-ancestors 'none'",
-            "script-src 'self' https://api-maps.yandex.ru",
-            "style-src 'self'",
-            "img-src 'self'",
+            $scriptSources,
+            $styleSources,
+            $imageSources,
             "connect-src 'self' https://api-maps.yandex.ru",
-            "font-src 'self'",
+            $fontSources,
         ];
         $response->headers->set('Content-Security-Policy', implode('; ', $csp));
 
