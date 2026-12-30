@@ -52,10 +52,11 @@ jobs:
     # Conflict repair needs no review provider; the review-finding repair
     # path remains gated on PR-Agent.
     if: inputs.mode == 'conflict' || (vars.CONTINUUM_REVIEW_PROVIDER || 'none') == 'pr-agent'
-    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-repair.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-repair.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       pr_number: "${{ inputs.pr_number }}"
       mode: "${{ inputs.mode }}"
       target_child_id: "${{ inputs.target_child_id }}"

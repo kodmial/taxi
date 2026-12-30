@@ -73,10 +73,11 @@ permissions:
 jobs:
   call:
     if: (vars.CONTINUUM_REVIEW_PROVIDER || 'none') == 'pr-agent'
-    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-auto-merge.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-auto-merge.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       pr_number: "${{ inputs.pr_number }}"
       target_child_id: "${{ inputs.target_child_id }}"
       head_sha: "${{ inputs.head_sha }}"

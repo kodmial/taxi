@@ -63,8 +63,9 @@ jobs:
       (github.event_name != 'pull_request_review_comment' ||
        (startsWith(github.event.comment.user.login, 'coderabbitai') &&
         github.event.pull_request.state == 'open'))
-    uses: kodmial/continuum/.github/workflows/continuum-coderabbit-retry.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-coderabbit-retry.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       pr_number: "${{ inputs.pr_number }}"

@@ -40,14 +40,15 @@ permissions:
 
 jobs:
   call:
-    uses: kodmial/continuum/.github/workflows/continuum-add-review-label.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-add-review-label.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     # `review_provider` is deliberately not pinned here. The reusable
     # engine resolves the optional provider from the consumer's
     # `vars.CONTINUUM_REVIEW_PROVIDER` (default `none`); pinning a value here
     # would override the consumer's provider policy.
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       coderabbit_retry_workflow: "${{ inputs.coderabbit_retry_workflow }}"
       auto_merge_workflow: "${{ inputs.auto_merge_workflow }}"
       head_sha: "${{ inputs.head_sha }}"

@@ -204,10 +204,11 @@ jobs:
         (contains(github.event.comment.body, 'continuum-qualification-result') ||
          contains(github.event.comment.body, 'continuum-docker-qualification-result') ||
          contains(github.event.comment.body, 'continuum-render-qualification-result'))))
-    uses: kodmial/continuum/.github/workflows/continuum-issue-scheduler.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-issue-scheduler.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       periodic_wake: "${{ inputs.periodic_wake }}"
       # Every knob below is forwarded as a bare `inputs.*` passthrough, never a
       # literal. An empty passthrough is what lets the engine fall back to the

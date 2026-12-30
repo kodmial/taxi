@@ -48,10 +48,11 @@ permissions:
 
 jobs:
   call:
-    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-canary.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-canary.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       canary_enabled: "${{ inputs.canary_enabled }}"
       base_ref: "${{ inputs.base_ref }}"
       opencode_model: "${{ inputs.opencode_model }}"

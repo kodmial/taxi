@@ -11,9 +11,9 @@ permissions:
 
 jobs:
   validate:
-    uses: kodmial/continuum/.github/workflows/continuum-validation.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-validation.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       # Keep the gate's result distinct from the CI caller's
       # continuum/validation context so the two cannot overwrite each other.
       status_context: continuum/contract-gate

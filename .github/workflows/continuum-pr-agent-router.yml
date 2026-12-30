@@ -49,10 +49,11 @@ jobs:
         github.event.issue.pull_request &&
         github.actor == github.repository_owner &&
         contains(github.event.comment.body, '/review')))
-    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-router.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-router.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       review_workflow: "${{ inputs.review_workflow }}"
       review_provider: "${{ inputs.review_provider }}"
       pr_number: "${{ inputs.pr_number }}"
