@@ -1,3 +1,4 @@
+import { initDriverProfileForms } from './driver-profile.js';
 import { initMapElements } from './yandex-maps.js';
 
 const sheetSelector = '[data-sheet]';
@@ -155,4 +156,5 @@ document.querySelectorAll(sheetSelector).forEach((sheet) => {
     }
 });
 
+initDriverProfileForms(document);
 void initMapElements(document);
