@@ -1,0 +1,287 @@
+name: Probe no-warning tunnel
+
+on:
+  push:
+    branches:
+      - probe/no-warning-tunnel
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tunnel-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Probe public tunnel providers
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ${{ github.workspace }}/database/database.sqlite
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: sync
+      TRUSTED_PROXIES: '127.0.0.1,::1'
+      BROWSER_UA: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_sqlite, sqlite3, intl, bcmath, zip, gd
+          coverage: none
+          tools: composer:v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install PHP dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Generate APP_KEY
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      - name: Prepare ephemeral SQLite database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p database storage/logs
+          touch "$GITHUB_WORKSPACE/database/database.sqlite"
+          php artisan migrate --force
+
+      - name: Start Laravel application
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan serve --host=127.0.0.1 --port=8000 > storage/logs/serve.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/laravel.pid"
+          for _ in $(seq 1 60); do
+            if curl -fsS --max-time 3 http://127.0.0.1:8000/health -o "$RUNNER_TEMP/local-health.json" 2>/dev/null; then
+              if php -r '$data = json_decode(file_get_contents($argv[1]), true); exit(($data["status"] ?? null) === "ok" ? 0 : 1);' "$RUNNER_TEMP/local-health.json"; then
+                echo "Laravel is healthy on 127.0.0.1:8000"
+                exit 0
+              fi
+            fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/laravel.pid")" 2>/dev/null; then
+              echo "Laravel server exited during startup" >&2
+              cat storage/logs/serve.log >&2 || true
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "Timed out waiting for Laravel to become healthy" >&2
+          cat storage/logs/serve.log >&2 || true
+          exit 1
+
+      - name: Start candidate tunnels
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p storage/logs "$RUNNER_TEMP/probe"
+          : > storage/logs/cloudflared.log
+          : > storage/logs/localhostrun.log
+          : > storage/logs/serveo.log
+          : > storage/logs/tunnelmole.log
+
+          echo "Downloading cloudflared..."
+          if curl -fsSL --connect-timeout 10 --max-time 120 --retry 3 --retry-delay 2 \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+            -o "$RUNNER_TEMP/cloudflared"; then
+            chmod +x "$RUNNER_TEMP/cloudflared"
+            "$RUNNER_TEMP/cloudflared" --version
+            "$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate \
+              > storage/logs/cloudflared.log 2>&1 &
+            echo $! > "$RUNNER_TEMP/cloudflared.pid"
+          else
+            echo "cloudflared download failed" >> storage/logs/cloudflared.log
+          fi
+
+          ssh -T -p 443 \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
+            -o ExitOnForwardFailure=yes \
+            -R80:localhost:8000 nokey@localhost.run \
+            > storage/logs/localhostrun.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/localhostrun.pid"
+
+          ssh -T -p 443 \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
+            -o ExitOnForwardFailure=yes \
+            -R80:localhost:8000 serveo.net \
+            > storage/logs/serveo.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/serveo.pid"
+
+          npm install -g tunnelmole > storage/logs/tunnelmole-install.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/tunnelmole-install.pid"
+
+          deadline=$(( $(date +%s) + 180 ))
+          cf_url=""
+          lr_url=""
+          serveo_url=""
+          tm_url=""
+          tm_started=false
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            if [ -z "$cf_url" ]; then
+              cf_url=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' storage/logs/cloudflared.log | grep -Ev '^https://api\.trycloudflare\.com$' | head -n 1 || true)
+            fi
+            if [ -z "$lr_url" ]; then
+              lr_url=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.(lhr\.life|localhost\.run)' storage/logs/localhostrun.log | head -n 1 || true)
+            fi
+            if [ -z "$serveo_url" ]; then
+              serveo_url=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.serveo\.net' storage/logs/serveo.log | head -n 1 || true)
+            fi
+            if [ -z "$tm_url" ] && [ "$tm_started" = "false" ]; then
+              if ! kill -0 "$(cat "$RUNNER_TEMP/tunnelmole-install.pid")" 2>/dev/null; then
+                tm_started=true
+                if command -v tunnelmole >/dev/null 2>&1; then
+                  tunnelmole 8000 > storage/logs/tunnelmole.log 2>&1 &
+                  echo $! > "$RUNNER_TEMP/tunnelmole.pid"
+                else
+                  echo "tunnelmole install failed" > storage/logs/tunnelmole.log
+                fi
+              fi
+            fi
+            if [ -z "$tm_url" ] && [ -f storage/logs/tunnelmole.log ]; then
+              tm_url=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.tunnelmole\.net' storage/logs/tunnelmole.log | head -n 1 || true)
+            fi
+            if [ -n "$cf_url" ] && [ -n "$lr_url" ] && [ -n "$serveo_url" ] && [ -n "$tm_url" ]; then
+              break
+            fi
+            sleep 2
+          done
+
+          declare -A urls=(
+            [cloudflare]="$cf_url"
+            [localhostrun]="$lr_url"
+            [serveo]="$serveo_url"
+            [tunnelmole]="$tm_url"
+          )
+          {
+            for provider in cloudflare localhostrun serveo tunnelmole; do
+              echo "${provider}=${urls[$provider]}"
+            done
+          } | tee "$RUNNER_TEMP/probe/providers.env"
+          grep '^' "$RUNNER_TEMP/probe/providers.env" >> "$GITHUB_OUTPUT"
+
+          echo "--- provider log tails ---"
+          for name in cloudflared localhostrun serveo tunnelmole; do
+            echo "===== $name ====="
+            tail -n 30 "storage/logs/$name.log" || true
+            echo
+          done
+
+      - name: Verify tunnel URLs without bypass headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/probe/providers.env"
+          {
+            echo "## Tunnel probe results"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+          for entry in "cloudflare:$cloudflare" "localhostrun:$localhostrun" "serveo:$serveo" "tunnelmole:$tunnelmole"; do
+            provider="${entry%%:*}"
+            base="${entry#*:}"
+            echo "========== $provider =========="
+            if [ -z "$base" ]; then
+              echo "$provider: no URL published"
+              echo "- $provider: no URL published" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            host="${base#https://}"
+            echo "URL: $base"
+            echo "getent:"; getent ahosts "$host" | head -n 8 || true
+            echo "DoH cloudflare:"; curl -fsS --max-time 20 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=${host}&type=A" || true
+            echo
+            echo "DoH google:"; curl -fsS --max-time 20 "https://dns.google/resolve?name=${host}&type=A" || true
+            echo
+            body="$RUNNER_TEMP/probe/${provider}.html"
+            status=$(curl -sS -L -A "$BROWSER_UA" -o "$body" -w '%{http_code}' --connect-timeout 15 --max-time 45 "$base/" || true)
+            echo "normal curl HTTP: $status size=$(wc -c < "$body" 2>/dev/null || echo 0)"
+            title=$(grep -Eo '<title>[^<]*' "$body" 2>/dev/null | head -n 1 || true)
+            shell=false
+            if grep -Eq 'data-role=|id="main-content"|app-shell' "$body" 2>/dev/null; then shell=true; fi
+            warning=false
+            if grep -Eiq 'caution|enter site|pinggy|no-screen|localhost\.run.*warning' "$body" 2>/dev/null; then warning=true; fi
+            echo "title: $title"
+            echo "app_shell=$shell warning_text=$warning"
+            if [ "$shell" != "true" ] || [ "$warning" = "true" ]; then
+              echo "--- first 800 bytes ---"
+              head -c 800 "$body" || true
+              echo
+            fi
+            echo "- $provider: $base HTTP=$status app_shell=$shell warning_text=$warning" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Publish probe provider URLs artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/probe/providers.env" "$RUNNER_TEMP/probe/providers.txt"
+          echo "Probe URLs:"
+          cat "$RUNNER_TEMP/probe/providers.txt"
+
+      - name: Upload probe URLs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-urls
+          path: ${{ runner.temp }}/probe/providers.txt
+          if-no-files-found: error
+
+      - name: Keep probe alive for 20 minutes
+        shell: bash
+        run: |
+          set -euo pipefail
+          end=$(( $(date +%s) + 1200 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            sleep 30
+          done
+          echo "Probe duration elapsed"
+
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          set -u
+          for name in laravel cloudflared localhostrun serveo tunnelmole; do
+            pidfile="$RUNNER_TEMP/$name.pid"
+            if [ -f "$pidfile" ]; then
+              kill "$(cat "$pidfile" 2>/dev/null || true)" 2>/dev/null || true
+            fi
+          done
+          pkill -f 'cloudflared tunnel' 2>/dev/null || true
+          pkill -f 'localhost.run' 2>/dev/null || true
+          pkill -f 'serveo.net' 2>/dev/null || true
+          pkill -f 'tunnelmole' 2>/dev/null || true
+          pkill -f 'artisan serve' 2>/dev/null || true
+          rm -f "$GITHUB_WORKSPACE/database/database.sqlite"
