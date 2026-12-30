@@ -12,6 +12,24 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+    runPwaBrowserSmoke,
+    SW_REQUEST_PATH,
+    validateServiceWorkerResponse,
+} from './pwa-smoke.mjs';
+
+export { runPwaBrowserSmoke, validateServiceWorkerResponse };
+
+export const PWA_SMOKE_CHECKS = Object.freeze({
+    url: '/sw.js',
+    mime: 'application/javascript',
+    offlineUrl: '/offline.html',
+    staticAssetPrefix: '/build/assets/',
+    ready: 'navigator.serviceWorker.ready',
+    registration: "navigator.serviceWorker.getRegistration('/sw.js')",
+    scope: "registration.scope === new URL('/', location.href).href",
+    authRoutes: ['/login', '/register'],
+});
 
 export const MOBILE_USER_AGENT =
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36 TaxiSmoke/1.0';
@@ -390,6 +408,9 @@ export async function runSmokeChecks(baseUrl, options = {}) {
         }
     }
 
+    const serviceWorker = await get('sw.js', SW_REQUEST_PATH, { Accept: 'application/javascript' });
+    validateServiceWorkerResponse(serviceWorker.url, serviceWorker.response);
+
     const login = await get('login', '/login', { Accept: 'text/html' });
     assertHtml('login', login.url, login.response);
 
@@ -424,6 +445,12 @@ export function formatSummary(result) {
         `- Checks: ${result.checks.length}`,
         '',
         ...result.checks.map((check) => `- ${check.name}: HTTP ${check.status} ${check.url}`),
+        ...(result.pwa
+            ? [
+                `- pwa-browser: service worker scope ${result.pwa.scope} at ${result.pwa.clientUrl}`,
+                `- pwa-cache: ${result.pwa.cacheNames.join(', ')}`,
+            ]
+            : []),
     ];
 
     return `${lines.join('\n')}\n`;
@@ -455,9 +482,12 @@ async function main() {
 
     const baseUrl = resolveBaseUrl(options);
     const result = await runSmokeChecks(baseUrl, { timeoutMs: options.timeoutMs });
+    const pwaResult = await runPwaBrowserSmoke(result.baseUrl, { timeoutMs: options.timeoutMs });
+    result.pwa = pwaResult;
     const summary = formatSummary(result);
 
     console.log(`Smoke checks passed for ${result.baseUrl}`);
+    console.log(`PWA smoke passed: scope=${pwaResult.scope}`);
     console.log(summary);
     appendSummary(summary);
 }
