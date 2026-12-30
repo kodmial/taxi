@@ -1,6 +1,6 @@
 import { redirectOnActiveOrder as redirectDriverOnActiveOrder, redirectToDriverHome } from './driver-home.js';
 import { DRIVER_ACTIVE_ORDER_EVENT, dispatchDriverEvent } from './driver-events.js';
-import { redirectOnClientActiveOrder } from './client-home.js';
+import { redirectOnClientActiveOrder, redirectToClientHome } from './client-home.js';
 
 export const ACTIVE_ORDER_ENDPOINT = '/api/orders/active';
 
@@ -712,12 +712,19 @@ export function initOrderPolling(root = typeof document !== 'undefined' ? docume
     const driverActivePage =
         (typeof root.matches === 'function' && root.matches('[data-driver-active-order-page]') ? root : null)
         ?? root.closest?.('[data-driver-active-order-page]')
+        ?? panel.closest?.('[data-driver-active-order-page]')
         ?? queryOne(root, '[data-driver-active-order-page]');
+    const clientActivePage =
+        (typeof root.matches === 'function' && root.matches('[data-client-active-order-page]') ? root : null)
+        ?? root.closest?.('[data-client-active-order-page]')
+        ?? panel.closest?.('[data-client-active-order-page]')
+        ?? queryOne(root, '[data-client-active-order-page]');
+    const pageRoot = clientActivePage ?? driverActivePage ?? clientHome ?? driverHome ?? root;
     const originalOnUpdate = options.onUpdate;
     const originalOnStop = options.onStop;
     const pollerOptions = {
         ...options,
-        root: panel,
+        root: options.root ?? pageRoot,
         panel,
         document: Object.prototype.hasOwnProperty.call(options, 'document') ? options.document : root,
         renderRoot: options.renderRoot ?? panel,
@@ -745,6 +752,18 @@ export function initOrderPolling(root = typeof document !== 'undefined' ? docume
 
             if (info?.reason === 'empty' || info?.reason === 'terminal') {
                 redirectToDriverHome(options.location, homeUrl || undefined);
+            }
+        };
+    } else if (clientActivePage) {
+        const homeUrl = typeof clientActivePage.getAttribute === 'function'
+            ? clientActivePage.getAttribute('data-client-home-url')
+            : null;
+
+        pollerOptions.onStop = (info) => {
+            originalOnStop?.(info);
+
+            if (info?.reason === 'empty' || info?.reason === 'terminal') {
+                redirectToClientHome(options.location, homeUrl || undefined);
             }
         };
     }

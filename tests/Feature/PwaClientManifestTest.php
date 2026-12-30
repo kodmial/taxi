@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Order;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -90,6 +91,13 @@ class PwaClientManifestTest extends TestCase
         $client = User::factory()->client()->create();
 
         foreach (['/client', '/client/orders/active'] as $url) {
+            if ($url === '/client/orders/active') {
+                Order::factory()
+                    ->newOrder()
+                    ->for($client, 'client')
+                    ->create(['driver_id' => null]);
+            }
+
             $html = $this->actingAs($client)->get($url)->assertOk()->getContent();
 
             $this->assertStringContainsString(
@@ -183,6 +191,13 @@ class PwaClientManifestTest extends TestCase
         $this->assertSame('/client', $manifest['id']);
 
         foreach (['/client', '/client/orders/active'] as $path) {
+            if ($path === '/client/orders/active') {
+                Order::factory()
+                    ->newOrder()
+                    ->for($client, 'client')
+                    ->create(['driver_id' => null]);
+            }
+
             $response = $this->get($path);
             $response->assertOk();
             $this->assertStringContainsString(
