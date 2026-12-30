@@ -14,6 +14,9 @@ require $basePath.'/vendor/autoload.php';
 $app = require $basePath.'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
+$order = Order::query()->findOrFail((int) $orderId);
+$actor = User::query()->findOrFail((int) $actorId);
+
 touch($syncDirectory.'/ready-'.$worker);
 
 $deadline = microtime(true) + 10;
@@ -27,9 +30,6 @@ while (! file_exists($syncDirectory.'/release')) {
 }
 
 try {
-    $order = Order::query()->findOrFail((int) $orderId);
-    $actor = User::query()->findOrFail((int) $actorId);
-
     $cancelled = $app->make(OrderCancellationService::class)->cancel($order, $actor);
 
     $result = [
