@@ -130,7 +130,7 @@ class ProfileController extends Controller
         $viewErrors = new ViewErrorBag;
         $viewErrors->put('default', $errors);
 
-        $request->session()->flash('errors', $viewErrors);
+        $request->session()->now('errors', $viewErrors);
         $request->session()->now('_old_input', array_map(
             fn ($value) => is_scalar($value) ? (string) $value : '',
             $request->except(['_token', '_method']),
