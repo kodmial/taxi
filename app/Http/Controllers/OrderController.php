@@ -3,20 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Enums\OrderStatus;
+use App\Exceptions\ActiveOrderExistsException;
 use App\Http\Requests\StoreOrderRequest;
 use App\Models\Order;
 use App\Models\User;
-use App\Exceptions\ActiveOrderExistsException;
 use App\Models\UserLocation;
 use App\Services\OrderAcceptanceService;
 use Carbon\CarbonInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use JsonException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use stdClass;
 
 class OrderController extends Controller
