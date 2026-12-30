@@ -209,6 +209,29 @@ class OrderCancellationTest extends TestCase
         }
     }
 
+    public function test_malformed_ids_matching_numeric_prefix_of_existing_order_return_json_404(): void
+    {
+        foreach ([
+            ['client', 'client', 'driver'],
+            ['driver', 'driver', 'client'],
+        ] as [$routeRole, $actorRole, $otherRole]) {
+            $actor = User::factory()->{$actorRole}()->create();
+            $other = User::factory()->{$otherRole}()->create();
+            $client = $actorRole === 'client' ? $actor : $other;
+            $driver = $actorRole === 'driver' ? $actor : $other;
+            $order = Order::factory()->accepted()->for($client, 'client')->for($driver, 'driver')->create();
+
+            foreach (["{$order->id}abc", "{$order->id}.0", "{$order->id}e0"] as $id) {
+                $this->actingAs($actor)
+                    ->postEmptyJson("/{$routeRole}/orders/{$id}/cancel")
+                    ->assertNotFound()
+                    ->assertHeader('Content-Type', 'application/json');
+            }
+
+            $this->assertSame(OrderStatus::Accepted, $order->fresh()->status);
+        }
+    }
+
     public function test_completed_and_already_cancelled_orders_return_json_409_for_both_roles(): void
     {
         foreach ([OrderStatus::Completed, OrderStatus::Cancelled] as $status) {
