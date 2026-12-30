@@ -680,9 +680,21 @@ export function createRouteNavigationController(element, options = {}) {
     let driverPosition = null;
     let watching = false;
     let geolocationFailed = false;
+    let geolocationRetryable = false;
+    let retryEnableTimer = null;
     let pendingNavigation = false;
     let destroyed = false;
     let activeNavigation = null;
+    const scheduleTimeout = typeof options.setTimeout === 'function'
+        ? options.setTimeout
+        : typeof setTimeout === 'function'
+          ? setTimeout
+          : null;
+    const cancelTimeout = typeof options.clearTimeout === 'function'
+        ? options.clearTimeout
+        : typeof clearTimeout === 'function'
+          ? clearTimeout
+          : null;
 
     function currentStatus() {
         if (orderData && orderData.status !== undefined && orderData.status !== null) {
@@ -854,11 +866,47 @@ export function createRouteNavigationController(element, options = {}) {
         }
     }
 
-    function markGeolocationFailure() {
+    function isPermissionDeniedError(error) {
+        const code = typeof error === 'number' ? error : error?.code;
+
+        if (Number(code) === 1) {
+            return true;
+        }
+
+        const message = typeof error === 'string' ? error : error?.message;
+
+        return typeof message === 'string' && /denied|permission/i.test(message);
+    }
+
+    function scheduleRetryEnable() {
+        if (retryEnableTimer !== null || typeof scheduleTimeout !== 'function') {
+            return;
+        }
+
+        retryEnableTimer = scheduleTimeout(() => {
+            retryEnableTimer = null;
+
+            if (destroyed || !geolocationFailed) {
+                return;
+            }
+
+            setDisabled(button, false);
+        }, 0);
+    }
+
+    function markGeolocationFailure(error) {
         geolocationFailed = true;
+        geolocationRetryable = true;
         pendingNavigation = false;
-        setDisabled(button, true);
+
+        const permissionDenied = isPermissionDeniedError(error);
+
+        setDisabled(button, permissionDenied);
         setError(errorElement, NAVIGATION_ERROR_MESSAGE);
+
+        if (permissionDenied) {
+            scheduleRetryEnable();
+        }
     }
 
     function requestFreshPosition() {
@@ -870,6 +918,7 @@ export function createRouteNavigationController(element, options = {}) {
 
         if (!geolocation) {
             geolocationFailed = true;
+            geolocationRetryable = false;
             return false;
         }
 
@@ -894,11 +943,13 @@ export function createRouteNavigationController(element, options = {}) {
 
             if (watchId === null || watchId === undefined) {
                 geolocationFailed = true;
+                geolocationRetryable = false;
                 return false;
             }
 
             watching = true;
             geolocationFailed = false;
+            geolocationRetryable = false;
 
             return true;
         }
@@ -910,24 +961,27 @@ export function createRouteNavigationController(element, options = {}) {
                         watching = false;
                         handlePosition(position?.coords ?? position, 'geolocation');
                     },
-                    () => {
+                    (error) => {
                         watching = false;
-                        handleGeolocationError();
+                        handleGeolocationError(error);
                     },
                     options.geolocationOptions ?? NAVIGATION_GEO_OPTIONS,
                 );
                 watching = true;
                 geolocationFailed = false;
+                geolocationRetryable = false;
 
                 return true;
             } catch {
                 watching = false;
                 geolocationFailed = true;
+                geolocationRetryable = false;
                 return false;
             }
         }
 
         geolocationFailed = true;
+        geolocationRetryable = false;
 
         return false;
     }
@@ -1026,11 +1080,12 @@ export function createRouteNavigationController(element, options = {}) {
         }
 
         updateDriverAttributes(null);
-        setDisabled(button, true);
 
-        if (!watching && !geolocationFailed) {
+        if (!watching) {
             requestFreshPosition();
         }
+
+        setDisabled(button, !(geolocationFailed && geolocationRetryable));
 
         if (geolocationFailed || !watching) {
             setError(errorElement, NAVIGATION_ERROR_MESSAGE);
@@ -1060,20 +1115,26 @@ export function createRouteNavigationController(element, options = {}) {
 
         driverPosition = normalized;
         geolocationFailed = false;
+        geolocationRetryable = false;
         options.onPosition?.(driverPosition, source);
         render();
 
         return true;
     }
 
-    function handleGeolocationError() {
+    function handleGeolocationError(error) {
         if (destroyed) {
             return;
         }
 
+        if (freshDriverPosition()) {
+            return;
+        }
+
+        const wasWatching = watching;
         watching = false;
 
-        if (typeof stopWatch === 'function') {
+        if (wasWatching && typeof stopWatch === 'function') {
             try {
                 stopWatch();
             } catch {
@@ -1081,11 +1142,7 @@ export function createRouteNavigationController(element, options = {}) {
             }
         }
 
-        if (freshDriverPosition()) {
-            return;
-        }
-
-        markGeolocationFailure();
+        markGeolocationFailure(error);
     }
 
     function onButtonClick(event) {
@@ -1138,8 +1195,8 @@ export function createRouteNavigationController(element, options = {}) {
         })
         : noop;
     const unsubscribeError = typeof subscribeSharedError === 'function'
-        ? subscribeSharedError(() => {
-            handleGeolocationError();
+        ? subscribeSharedError((error) => {
+            handleGeolocationError(error);
         })
         : noop;
 
@@ -1151,8 +1208,8 @@ export function createRouteNavigationController(element, options = {}) {
         }
     }
 
-    function onWindowError() {
-        handleGeolocationError();
+    function onWindowError(event) {
+        handleGeolocationError(event && typeof event === 'object' ? event.detail : null);
     }
 
     function onOrderUpdated(event) {
@@ -1193,6 +1250,9 @@ export function createRouteNavigationController(element, options = {}) {
 
             if (orderData && orderData.status !== undefined && orderData.status !== null) {
                 writeAttribute(element, 'data-status', String(orderData.status));
+            } else if (!orderData) {
+                removeAttribute(element, 'data-status');
+                removeAttribute(element, 'data-route-status');
             }
 
             updateTargetAttributes(orderData);
@@ -1226,6 +1286,11 @@ export function createRouteNavigationController(element, options = {}) {
 
             destroyed = true;
             pendingNavigation = false;
+
+            if (retryEnableTimer !== null && typeof cancelTimeout === 'function') {
+                cancelTimeout(retryEnableTimer);
+                retryEnableTimer = null;
+            }
 
             if (activeNavigation && typeof activeNavigation.cancel === 'function') {
                 activeNavigation.cancel('destroyed');
