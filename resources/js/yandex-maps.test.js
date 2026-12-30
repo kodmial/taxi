@@ -829,6 +829,40 @@ describe('Yandex Maps controller', () => {
         });
     });
 
+    it('dispatches a taxi:map:initialized event with the created controller', async () => {
+        const events = [];
+        class FakeCustomEvent {
+            constructor(type, init = {}) {
+                this.type = type;
+                this.detail = init.detail;
+            }
+        }
+        const eventWindow = {
+            CustomEvent: FakeCustomEvent,
+            dispatchEvent(event) {
+                events.push(event);
+
+                return true;
+            },
+        };
+        const container = doc.createElement('div');
+        doc.body.appendChild(container);
+        const fake = createFakeYmaps();
+
+        const controller = await createYandexMap({
+            container,
+            key: 'map-key',
+            ymaps: fake.ymaps,
+            document: doc,
+            window: eventWindow,
+        });
+
+        expect(controller).not.toBeNull();
+        const event = events.find((entry) => entry.type === 'taxi:map:initialized');
+        expect(event).toBeInstanceOf(FakeCustomEvent);
+        expect(event.detail).toEqual({ container, controller });
+    });
+
     it('supports promise-only ready implementations and reports ready/constructor failures', async () => {
         const { controller: promiseController, fake } = await createConfiguredMap({
             ymaps: {

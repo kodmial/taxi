@@ -294,13 +294,17 @@ class LocationTest extends TestCase
 
     public function test_authenticated_layouts_expose_csrf_meta_and_location_tracking_markers(): void
     {
+        config()->set('services.yandex_maps.key', 'test-map-key');
+
         $client = User::factory()->client()->create();
 
         $this->actingAs($client)
             ->get('/client')
             ->assertOk()
             ->assertSee('<meta name="csrf-token" content="', false)
-            ->assertSee('data-location-track', false);
+            ->assertSee('data-location-track', false)
+            ->assertSee('data-location-error', false)
+            ->assertSee('data-taxi-map', false);
 
         $driver = User::factory()->driver()->create();
 
@@ -308,6 +312,8 @@ class LocationTest extends TestCase
             ->get('/driver')
             ->assertOk()
             ->assertSee('<meta name="csrf-token" content="', false)
-            ->assertSee('data-location-track', false);
+            ->assertSee('data-location-track', false)
+            ->assertSee('data-location-error', false)
+            ->assertSee('data-taxi-map', false);
     }
 }

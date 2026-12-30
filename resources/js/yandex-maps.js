@@ -30,6 +30,42 @@ function getWindow(options = {}) {
     return typeof globalThis.window !== 'undefined' ? globalThis.window : null;
 }
 
+function dispatchMapInitialized(options, container, controller) {
+    const win = getWindow(options);
+
+    if (!win || typeof win.dispatchEvent !== 'function') {
+        return;
+    }
+
+    let event = null;
+    const EventConstructor =
+        typeof win.CustomEvent === 'function'
+            ? win.CustomEvent
+            : typeof globalThis.CustomEvent === 'function'
+              ? globalThis.CustomEvent
+              : null;
+
+    if (EventConstructor) {
+        try {
+            event = new EventConstructor('taxi:map:initialized', {
+                detail: { container, controller },
+            });
+        } catch {
+            event = null;
+        }
+    }
+
+    if (!event) {
+        event = { type: 'taxi:map:initialized', detail: { container, controller } };
+    }
+
+    try {
+        win.dispatchEvent(event);
+    } catch {
+        // Map initialization must not fail because an event listener failed.
+    }
+}
+
 function readEnvKey() {
     try {
         if (typeof import.meta !== 'undefined' && import.meta.env) {
@@ -751,6 +787,7 @@ export async function createYandexMap(options = {}) {
 
                 container.__taxiMapController = controller;
                 container.setAttribute?.('data-taxi-map-initialized', 'true');
+                dispatchMapInitialized(options, container, controller);
 
                 return controller;
             } catch {

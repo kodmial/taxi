@@ -13,6 +13,12 @@
     </x-slot:header>
 
     <div class="space-y-4" data-location-track>
+        <p class="text-sm text-taxi-danger" data-location-error role="alert" hidden></p>
+
+        <x-card padding="sm">
+            <x-map height="h-64" />
+        </x-card>
+
         <x-card padding="lg">
             <h2 class="text-2xl font-bold tracking-tight">{{ __('Driver area') }}</h2>
             <p class="mt-2 text-sm text-taxi-muted">
