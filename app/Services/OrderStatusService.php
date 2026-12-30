@@ -29,16 +29,25 @@ class OrderStatusService
      */
     public function transition(Order $order, OrderStatus $to): Order
     {
-        $from = $order->status;
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($order, $to) {
+            $fresh = Order::query()
+                ->lockForUpdate()
+                ->findOrFail($order->getKey());
 
-        if (! $from instanceof OrderStatus || ! $this->canTransition($from, $to)) {
-            throw InvalidOrderTransitionException::from($from ?? OrderStatus::New, $to);
-        }
+            $from = $fresh->status;
 
-        $order->status = $to;
-        $order->save();
+            if (! $from instanceof OrderStatus || ! $this->canTransition($from, $to)) {
+                throw InvalidOrderTransitionException::from(
+                    $from instanceof OrderStatus ? $from : OrderStatus::New,
+                    $to
+                );
+            }
 
-        return $order;
+            $order->status = $to;
+            $order->save();
+
+            return $order;
+        });
     }
 
     public function canTransition(OrderStatus $from, OrderStatus $to): bool
