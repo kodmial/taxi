@@ -37,6 +37,12 @@
     }
 
     $status = $order->status->value;
+    $canCancel = $canCancel ?? (
+        $order->status instanceof \App\Enums\OrderStatus
+        && $order->status->isActive()
+        && auth()->check()
+        && auth()->user()->can('cancel', $order)
+    );
 @endphp
 
 <x-layouts.app :title="__('Active order')" role="client">
@@ -112,6 +118,36 @@
                 </div>
             </dl>
 
+            @if ($canCancel)
+                <form
+                    method="POST"
+                    action="{{ route('client.orders.cancel', $order) }}"
+                    class="mt-4"
+                    data-order-cancel-form
+                    data-order-id="{{ $order->id }}"
+                    data-home-url="{{ route('client.home', [], false) }}"
+                    data-confirm="{{ __('Cancel this order?') }}"
+                    data-error-401="{{ __('Your session has expired. Please log in again.') }}"
+                    data-error-403="{{ __('You cannot cancel this order.') }}"
+                    data-error-404="{{ __('Order not found.') }}"
+                    data-error-409="{{ __('Order status has already changed. Reload the page.') }}"
+                    data-error-419="{{ __('Session expired. Reload the page and try again.') }}"
+                    data-error-422="{{ __('The cancellation request is invalid.') }}"
+                    data-generic-error="{{ __('Could not cancel the order.') }}"
+                    data-network-error="{{ __('Network error. Please try again.') }}"
+                >
+                    @csrf
+                    <x-button
+                        type="submit"
+                        variant="danger"
+                        class="w-full"
+                        data-order-cancel-button
+                        data-confirm="{{ __('Cancel this order?') }}"
+                    >{{ __('Cancel order') }}</x-button>
+                </form>
+            @endif
+
+            <p class="mt-3 text-sm text-taxi-danger" data-order-cancel-error role="alert" hidden></p>
             <p class="mt-3 text-sm text-taxi-danger" data-order-error role="alert" hidden></p>
         </x-card>
 
