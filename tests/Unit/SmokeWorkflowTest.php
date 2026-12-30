@@ -33,6 +33,8 @@ class SmokeWorkflowTest extends TestCase
         $this->assertStringContainsString('base_url: ${{ steps.resolve.outputs.base_url }}', $workflow);
         $this->assertStringContainsString('value: ${{ jobs.smoke.outputs.base_url }}', $workflow);
         $this->assertStringContainsString('node scripts/smoke-check.mjs --base-url "$BASE_URL"', $workflow);
+        $this->assertStringContainsString('for attempt in $(seq 1 5); do', $workflow);
+        $this->assertStringContainsString('sleep 15', $workflow);
         $this->assertStringContainsString('actions: read', $workflow);
         $this->assertStringContainsString('contents: read', $workflow);
     }

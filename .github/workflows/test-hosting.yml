@@ -106,32 +106,30 @@ jobs:
           touch "$GITHUB_WORKSPACE/database/database.sqlite"
           php artisan migrate --force
 
-      - name: Start localhost.run SSH tunnel
+      - name: Start cloudflared quick tunnel
         id: tunnel
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p storage/logs
-          ssh -o StrictHostKeyChecking=accept-new \
-            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
-            -o ServerAliveInterval=30 \
-            -o ServerAliveCountMax=3 \
-            -o ExitOnForwardFailure=yes \
-            -R 80:localhost:8000 \
-            nokey@localhost.run > storage/logs/tunnel.log 2>&1 &
+          curl -fsSL --retry 3 --retry-delay 5 \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+            -o "$RUNNER_TEMP/cloudflared"
+          chmod +x "$RUNNER_TEMP/cloudflared"
+          "$RUNNER_TEMP/cloudflared" tunnel --no-autoupdate --url http://127.0.0.1:8000 > storage/logs/tunnel.log 2>&1 &
           echo $! > "$RUNNER_TEMP/tunnel.pid"
           url=""
           for _ in $(seq 1 60); do
             if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-              echo "SSH tunnel exited before publishing a public URL" >&2
+              echo "Cloudflared tunnel exited before publishing a public URL" >&2
               cat storage/logs/tunnel.log >&2 || true
               exit 1
             fi
-            url=$(grep -Eo 'https://[a-z0-9.-]+\.lhr\.life' storage/logs/tunnel.log \
+            url=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' storage/logs/tunnel.log \
               | head -n 1 || true)
             if [ -n "$url" ]; then
               if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-                echo "SSH tunnel exited before publishing a public URL" >&2
+                echo "Cloudflared tunnel exited before publishing a public URL" >&2
                 cat storage/logs/tunnel.log >&2 || true
                 exit 1
               fi
@@ -140,7 +138,7 @@ jobs:
             sleep 2
           done
           if [ -z "$url" ]; then
-            echo "Timed out waiting for SSH tunnel to publish a public URL" >&2
+            echo "Timed out waiting for cloudflared tunnel to publish a public URL" >&2
             cat storage/logs/tunnel.log >&2 || true
             exit 1
           fi
@@ -195,7 +193,14 @@ jobs:
             cat "$RUNNER_TEMP/public-health.json" >&2 || true
             exit 1
           fi
-          root_status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE_URL/" || true)
+          root_status=""
+          for _ in $(seq 1 12); do
+            root_status=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/" || true)
+            if [ "$root_status" = "200" ]; then
+              break
+            fi
+            sleep 5
+          done
           if [ "$root_status" != "200" ]; then
             echo "Public root check failed: GET $BASE_URL/ returned HTTP $root_status" >&2
             exit 1
@@ -249,12 +254,12 @@ jobs:
               exit 1
             fi
             if ! kill -0 "$tunnel_pid" 2>/dev/null; then
-              echo "SSH tunnel exited unexpectedly; stopping test hosting" >&2
+              echo "Cloudflared tunnel exited unexpectedly; stopping test hosting" >&2
               exit 1
             fi
             healthy=false
-            for _ in 1 2 3; do
-              status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE_URL/health" || true)
+            for _ in $(seq 1 12); do
+              status=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
               if [ "$status" = "200" ]; then
                 healthy=true
                 break
@@ -284,7 +289,7 @@ jobs:
               rm -f "$pidfile"
             fi
           done
-          pkill -f 'nokey@localhost\.run' 2>/dev/null || true
+          pkill -f 'cloudflared tunnel' 2>/dev/null || true
           pkill -f 'php -S 127.0.0.1:8000' 2>/dev/null || true
           pkill -f 'artisan serve --host=127.0.0.1 --port=8000' 2>/dev/null || true
           rm -f "$GITHUB_WORKSPACE/database/database.sqlite"
