@@ -1,4 +1,5 @@
 import { redirectOnActiveOrder as redirectDriverOnActiveOrder, redirectToDriverHome } from './driver-home.js';
+import { DRIVER_ACTIVE_ORDER_EVENT, dispatchDriverEvent } from './driver-events.js';
 import { redirectOnClientActiveOrder, redirectToClientHome } from './client-home.js';
 
 export const ACTIVE_ORDER_ENDPOINT = '/api/orders/active';
@@ -449,6 +450,13 @@ export function createOrderPoller(options = {}) {
         renderOrderPanel(renderRoot, order);
         const controller = resolveMapController(options, root, panel);
         applyOrderMarkers(controller, order);
+
+        if (order !== null && order !== undefined) {
+            dispatchDriverEvent(root, DRIVER_ACTIVE_ORDER_EVENT, { order });
+        } else {
+            dispatchDriverEvent(root, DRIVER_ACTIVE_ORDER_EVENT, { order: null });
+        }
+
         options.onUpdate?.(order);
 
         return { order, markers: controller !== null };
