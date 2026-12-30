@@ -198,20 +198,26 @@ being printed in workflow logs.
 
 Limitations: the URL is a temporary tunnel that stops working when the job
 ends, fails, is cancelled, or reaches `duration_hours`. The workflow first
-uses a Cloudflare quick tunnel (`cloudflared`, `trycloudflare.com`); if a
-fresh quick-tunnel hostname does not resolve in time, it retries and then
-uses a Pinggy fallback (`run.pinggy-free.link`), which shows a one-time
-browser caution page and expires after about an hour. The hosting workflow
-verifies `/` with a real mobile Chrome User-Agent and sends the
-`X-Pinggy-No-Screen: true` request header so the check bypasses a Pinggy
-caution page; Cloudflare ignores that header and requires the application
-shell.
+uses a Cloudflare quick tunnel (`cloudflared`, `trycloudflare.com`) and waits
+up to about six minutes for its public DNS record to resolve via Cloudflare
+DoH; fresh quick-tunnel hostnames can take roughly three minutes to appear.
+If that still fails, it uses a Tunnelmole fallback (`tunnelmole.net`) that
+serves the application directly without a browser caution page. The hosting
+workflow verifies `/` with a real mobile Chrome User-Agent and no bypass
+headers, so a provider warning page fails the check.
 The SQLite database is created inside the job and is discarded during cleanup,
 so data is ephemeral and not shared between runs. This is a test/demo
-environment, not production. `APP_URL` is set dynamically to the tunnel origin,
-while the Vite build is published under `build/` on the orphan `assets-build`
-branch and `ASSET_URL` points to the fast jsDelivr CDN at that branch, so large
-assets do not travel through the throttled quick tunnel. `TRUSTED_PROXIES=127.0.0.1`
+environment, not production. `APP_URL` is set dynamically to the tunnel origin.
+The frontend build is uploaded as an artifact, then a separate `publish-assets`
+job publishes it once to the immutable per-run branch
+`assets-build-<run_id>-<run_attempt>` (no force-push; old branches keep every
+file) and verifies every file from `build/` (including all manifest assets) on
+jsDelivr before exposing the immutable ref/URL to the host job. `ASSET_URL`
+points to the fast jsDelivr CDN at that per-run branch, so large assets do not
+travel through the throttled quick tunnel. Workflow permissions default to
+`contents: read`; only the dependency-free publish job gets `contents: write`,
+with `persist-credentials: false` on checkouts and the token supplied through a
+credential helper instead of a command-line URL. `TRUSTED_PROXIES=127.0.0.1`
 lets Laravel honor the tunnel's forwarded protocol for the local tunnel client.
 
 ## Service worker and offline page (PWA-04)
