@@ -1,4 +1,5 @@
 import { initAddressForms } from './address.js';
+import { initAvailableOrdersPolling } from './available-orders.js';
 import { initClientHome } from './client-home.js';
 import { initDriverOnlineForms } from './driver-online.js';
 import { initDriverProfileForms } from './driver-profile.js';
@@ -171,6 +172,8 @@ initAddressForms(document);
 initClientHome(document);
 initServiceWorker();
 const orderPoller = initOrderPolling(document);
+const availableOrdersPoller = initAvailableOrdersPolling(document);
 void initMapElements(document).then(() => {
     orderPoller?.refresh();
+    availableOrdersPoller?.refresh();
 });
