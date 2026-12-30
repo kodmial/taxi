@@ -75,7 +75,6 @@ class AvailableOrdersTest extends TestCase
 
         $second = Order::factory()
             ->newOrder()
-            ->for($client, 'client')
             ->create([
                 'driver_id' => null,
                 'pickup_address' => 'Second pickup',
@@ -86,12 +85,12 @@ class AvailableOrdersTest extends TestCase
                 'destination_lng' => 37.4321,
             ]);
 
-        Order::factory()->newOrder()->for($client, 'client')->create(['driver_id' => $otherDriver->id]);
-        Order::factory()->accepted()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->arrived()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->inProgress()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->completed()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->cancelled()->for($client, 'client')->create(['driver_id' => null]);
+        Order::factory()->newOrder()->create(['driver_id' => $otherDriver->id]);
+        Order::factory()->accepted()->create(['driver_id' => null]);
+        Order::factory()->arrived()->create(['driver_id' => null]);
+        Order::factory()->inProgress()->create(['driver_id' => null]);
+        Order::factory()->completed()->create(['driver_id' => null]);
+        Order::factory()->cancelled()->create(['driver_id' => null]);
 
         $response = $this->actingAs($driver)
             ->get('/api/orders/available', ['Accept' => 'application/json'])
@@ -168,7 +167,7 @@ class AvailableOrdersTest extends TestCase
 
         foreach (['newOrder', 'accepted', 'arrived', 'inProgress'] as $state) {
             $driver = User::factory()->driver()->create(['is_online' => true]);
-            $order = Order::factory()->{$state}()->for($client, 'client')->create([
+            $order = Order::factory()->{$state}()->create([
                 'driver_id' => $driver->id,
             ]);
 
@@ -209,14 +208,13 @@ class AvailableOrdersTest extends TestCase
     {
         $driver = User::factory()->driver()->create(['is_online' => true]);
         $otherDriver = User::factory()->driver()->create(['is_online' => true]);
-        $client = User::factory()->client()->create();
 
-        Order::factory()->newOrder()->for($client, 'client')->create(['driver_id' => $otherDriver->id]);
-        Order::factory()->accepted()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->arrived()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->inProgress()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->completed()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->cancelled()->for($client, 'client')->create(['driver_id' => null]);
+        Order::factory()->newOrder()->create(['driver_id' => $otherDriver->id]);
+        Order::factory()->accepted()->create(['driver_id' => null]);
+        Order::factory()->arrived()->create(['driver_id' => null]);
+        Order::factory()->inProgress()->create(['driver_id' => null]);
+        Order::factory()->completed()->create(['driver_id' => null]);
+        Order::factory()->cancelled()->create(['driver_id' => null]);
 
         $this->actingAs($driver)
             ->get('/api/orders/available', ['Accept' => 'application/json'])
