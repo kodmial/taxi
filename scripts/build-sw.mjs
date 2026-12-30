@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const SW_VERSION_PLACEHOLDER = '__SW_VERSION__';
+export const SW_FALLBACK_GIT_SHA = 'local';
 export const SW_TEMPLATE_PATH = 'resources/pwa/sw.js';
 export const SW_OUTPUT_PATH = 'public/sw.js';
 
@@ -34,13 +35,9 @@ export function readGitShortSha(rootDir = ROOT_DIR) {
             stdio: ['ignore', 'pipe', 'ignore'],
         }).trim();
 
-        if (sha === '') {
-            throw new Error('git rev-parse returned an empty SHA');
-        }
-
-        return sha;
-    } catch (error) {
-        throw new Error('Unable to determine git SHA for the service worker; set SW_GIT_SHA or build from a git checkout', { cause: error });
+        return sha === '' ? SW_FALLBACK_GIT_SHA : sha;
+    } catch {
+        return SW_FALLBACK_GIT_SHA;
     }
 }
 
