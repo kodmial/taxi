@@ -42,7 +42,7 @@ self.addEventListener('activate', (event) => {
         if (self.clients && typeof self.clients.claim === 'function') {
             await self.clients.claim();
         }
-    })());
+    })();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -115,5 +115,5 @@ self.addEventListener('fetch', (event) => {
 
             throw error;
         }
-    })());
+    })();
 });

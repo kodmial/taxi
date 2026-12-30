@@ -10,11 +10,13 @@ import {
     centerMap,
     createMapController,
     createYandexMap,
+    escapeHtmlValue,
     initMapElements,
     loadYandexMaps,
     normalizeCenter,
     removeMarker,
     resolveYandexMapsKey,
+    sanitizeMarkerProperties,
     showMapConfigurationError,
     updateMarker,
 } from './yandex-maps.js';
@@ -1042,5 +1044,179 @@ describe('Yandex Maps controller', () => {
         expect(fake.maps[0].options).toEqual({ center: [7, 8], zoom: 6 });
         expect(controllers[0].hasMarker('from-options')).toBe(true);
         expect(element.querySelector('[data-map-error]')).toBeNull();
+    });
+});
+
+describe('escapeHtmlValue and sanitizeMarkerProperties', () => {
+    it('escapeHtmlValue escapes HTML special characters', () => {
+        expect(escapeHtmlValue('<script>alert(1)</script>')).toBe(
+            '&lt;script&gt;alert(1)&lt;/script&gt;',
+        );
+        expect(escapeHtmlValue('&')).toBe('&amp;');
+        expect(escapeHtmlValue('>')).toBe('&gt;');
+        expect(escapeHtmlValue('<')).toBe('&lt;');
+        expect(escapeHtmlValue('"')).toBe('&quot;');
+        expect(escapeHtmlValue("'")).toBe('&#039;');
+        expect(escapeHtmlValue('plain text')).toBe('plain text');
+        expect(escapeHtmlValue(123)).toBe(123);
+        expect(escapeHtmlValue(null)).toBeNull();
+        expect(escapeHtmlValue(undefined)).toBeUndefined();
+    });
+
+    it('sanitizeMarkerProperties escapes all PROPERTY_KEYS string values', () => {
+        const props = sanitizeMarkerProperties({
+            balloonContent: '<b>Bold</b>',
+            hintContent: 'Normal',
+            balloonContentHeader: 'Header',
+            balloonContentBody: 'Body',
+            balloonContentFooter: 'Footer',
+            iconContent: 'Icon',
+        });
+
+        expect(props.balloonContent).toBe('&lt;b&gt;Bold&lt;/b&gt;');
+        expect(props.hintContent).toBe('Normal');
+        expect(props.balloonContentHeader).toBe('Header');
+        expect(props.balloonContentBody).toBe('Body');
+        expect(props.balloonContentFooter).toBe('Footer');
+        expect(props.iconContent).toBe('Icon');
+    });
+
+    it('sanitizeMarkerProperties is idempotent for already-escaped values', () => {
+        const props = sanitizeMarkerProperties({
+            balloonContent: '&lt;b&gt;Bold&lt;/b&gt;',
+        });
+
+        // Should not double-escape
+        expect(props.balloonContent).toBe('&lt;b&gt;Bold&lt;/b&gt;');
+    });
+
+    it('sanitizeMarkerProperties handles non-object and missing keys', () => {
+        expect(sanitizeMarkerProperties(null)).toBeNull();
+        expect(sanitizeMarkerProperties(undefined)).toBeUndefined();
+        expect(sanitizeMarkerProperties({})).toEqual({});
+        expect(sanitizeMarkerProperties({ foo: 'bar' })).toEqual({ foo: 'bar' });
+    });
+
+    it('sanitizeMarkerProperties escapes XSS payloads', () => {
+        const payload = '<img src=x onerror="window.__xss=1">';
+        const props = sanitizeMarkerProperties({
+            balloonContent: payload,
+            hintContent: payload,
+        });
+
+        // HTML tags are escaped so payload doesn't execute as HTML
+        expect(props.balloonContent).not.toMatch(/<img/);
+        expect(props.balloonContent).not.toMatch(/<script/);
+        // Escaped form contains &lt; and &gt; instead of raw tags
+        expect(props.balloonContent).toContain('&lt;');
+        expect(props.balloonContent).toContain('&gt;');
+        // The payload text is preserved as escaped text (contains 'xss' as text content)
+        expect(props.balloonContent).toContain('__xss');
+    });
+});
+
+describe('marker XSS prevention', () => {
+    let doc;
+    let win;
+
+    beforeEach(() => {
+        vi.stubEnv('VITE_YANDEX_MAPS_API_KEY', '');
+        ({ doc, win } = installBrowser());
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        delete globalThis.document;
+        delete globalThis.window;
+    });
+
+    async function createControllerWithMarkers(extraMarkers = []) {
+        const container = doc.createElement('div');
+        doc.body.appendChild(container);
+        const fake = createFakeYmaps();
+        const controller = await createYandexMap({
+            container,
+            key: 'map-key',
+            ymaps: fake.ymaps,
+            document: doc,
+            window: win,
+            markers: extraMarkers,
+        });
+        return { container, fake, controller };
+    }
+
+    it('escapes XSS payloads in addMarker', async () => {
+        const { container, fake, controller } = await createControllerWithMarkers();
+
+        // Add a driver marker with XSS payload in the name
+        const result = controller.addMarker('driver', {
+            coords: [55.751244, 37.618423],
+            properties: {
+                hintContent: 'Driver <img src=x onerror="window.__xss=1">',
+                balloonContent: 'Driver <img src=x onerror="window.__xss=1">',
+            },
+            options: { preset: 'islands#blueIcon' },
+        });
+
+        expect(result).toBe('driver');
+        const marker = controller.getMarker('driver');
+        // The XSS payload should be escaped, not executed
+        expect(marker.placemark.properties.data.hintContent).not.toMatch(/<img/);
+        expect(marker.placemark.properties.data.balloonContent).not.toMatch(/<img/);
+        // The payload text is preserved as escaped text
+        expect(marker.placemark.properties.data.hintContent).toContain('__xss');
+        expect(marker.placemark.properties.data.balloonContent).toContain('__xss');
+        // Escaped form
+        expect(marker.placemark.properties.data.hintContent).toContain('&lt;');
+        expect(marker.placemark.properties.data.balloonContent).toContain('&gt;');
+    });
+
+    it('escapes XSS payloads in updateMarker', async () => {
+        const { container, fake, controller } = await createControllerWithMarkers();
+
+        // Add a marker initially with safe content
+        controller.addMarker('test', {
+            coords: [55.751244, 37.618423],
+            properties: {
+                hintContent: 'Safe',
+                balloonContent: 'Safe',
+            },
+            options: { preset: 'islands#blueIcon' },
+        });
+
+        // Update with XSS payload
+        const updated = controller.updateMarker('test', {
+            properties: {
+                hintContent: '<script>alert(1)</script>',
+                balloonContent: '<script>alert(1)</script>',
+            },
+        });
+
+        expect(updated).toBe(true);
+        const marker = controller.getMarker('test');
+        // XSS should be escaped
+        expect(marker.placemark.properties.data.hintContent).not.toMatch(/<script/);
+        expect(marker.placemark.properties.data.balloonContent).not.toMatch(/<script/);
+        // Escaped form
+        expect(marker.placemark.properties.data.hintContent).toContain('&lt;');
+        expect(marker.placemark.properties.data.balloonContent).toContain('&gt;');
+    });
+
+    it('preserves safe content without XSS', async () => {
+        const { container, fake, controller } = await createControllerWithMarkers();
+
+        controller.addMarker('safe', {
+            coords: [55.751244, 37.618423],
+            properties: {
+                hintContent: 'Driver Ivan',
+                balloonContent: 'Driver Ivan · Lada Vesta',
+            },
+            options: { preset: 'islands#blueIcon' },
+        });
+
+        const marker = controller.getMarker('safe');
+        // Safe content should be preserved without escaping (no special chars)
+        expect(marker.placemark.properties.data.hintContent).toBe('Driver Ivan');
+        expect(marker.placemark.properties.data.balloonContent).toBe('Driver Ivan · Lada Vesta');
     });
 });

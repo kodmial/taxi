@@ -68,10 +68,10 @@ class PwaServiceWorkerTest extends TestCase
         $this->assertStringContainsString("addEventListener('fetch'", $sw);
         $this->assertStringContainsString("request.method !== 'GET'", $sw);
         $this->assertStringContainsString("request.mode === 'navigate'", $sw);
-        $this->assertStringContainsString("cache.match(OFFLINE_URL)", $sw);
-        $this->assertStringContainsString("key !== CACHE_NAME", $sw);
+        $this->assertStringContainsString('cache.match(OFFLINE_URL)', $sw);
+        $this->assertStringContainsString('key !== CACHE_NAME', $sw);
         $this->assertStringContainsString('caches.delete(key)', $sw);
-        $this->assertStringContainsString("response.redirected !== true", $sw);
+        $this->assertStringContainsString('response.redirected !== true', $sw);
         $this->assertStringNotContainsString('/api/', $sw);
         $this->assertStringNotContainsString('/login', $sw);
         $this->assertStringNotContainsString('/register', $sw);
