@@ -81,9 +81,11 @@ docker exec "$CONTAINER" sh -c '
 docker exec "$CONTAINER" sh -c '
     set -eu
     # Test write to storage
-    touch storage/framework/cache/data/test_write 2>/dev/null || echo "FAIL: cannot write to storage"
+    touch storage/framework/cache/data/test_write
+    rm -f storage/framework/cache/data/test_write
     # Test write to database directory (parent of database.sqlite)
-    mkdir -p /var/lib/taxi/test_write 2>/dev/null && rm -rf /var/lib/taxi/test_write || echo "FAIL: cannot write to /var/lib/taxi"
+    mkdir -p /var/lib/taxi/test_write
+    rm -rf /var/lib/taxi/test_write
     echo "PASS: Write access verified"
 '
 
