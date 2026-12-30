@@ -101,11 +101,31 @@ function createPage(attributes = {}) {
     status.textContent = 'arrived';
     const error = new FakeElement({ attributes: { 'data-order-start-error': '' }, hidden: true });
     const button = new FakeElement({ tagName: 'button', attributes: { type: 'submit' } });
-    const arriveButton = new FakeElement({ tagName: 'button', attributes: { type: 'submit' } });
     const arriveForm = new FakeElement({
-        attributes: { 'data-order-arrive-form': '' },
-        elements: [arriveButton],
+        attributes: {
+            'data-order-arrive-form': '',
+            'data-order-id': '42',
+            'data-error-403': 'Forbidden arrival.',
+            'data-error-409': 'Order already changed.',
+            'data-error-419': 'Session expired.',
+            'data-generic-error': 'Could not mark arrival.',
+            'data-network-error': 'Network down.',
+        },
+        elements: [button],
     });
+    const completeForm = new FakeElement({
+        attributes: {
+            'data-order-complete-form': '',
+            'data-order-id': '42',
+            'data-error-403': 'Forbidden complete.',
+            'data-error-409': 'Order status has already changed.',
+            'data-error-419': 'Session expired.',
+            'data-generic-error': 'Could not complete the trip.',
+            'data-network-error': 'Network down.',
+        },
+        elements: [new FakeElement({ tagName: 'button', attributes: { type: 'submit' } })],
+    });
+    const completeButton = new FakeElement({ tagName: 'button', attributes: { 'data-order-complete-button': '', type: 'submit' } });
     const form = new FakeElement({
         action: '/driver/orders/42/start',
         attributes: {
@@ -116,13 +136,12 @@ function createPage(attributes = {}) {
             'data-error-419': 'Session expired.',
             'data-generic-error': 'Could not start the trip.',
             'data-network-error': 'Network down.',
-            ...attributes,
         },
         elements: [error, button],
     });
-    const root = new FakeRoot([meta, status, error, arriveForm, form]);
+    const root = new FakeRoot([meta, status, error, arriveForm, form, completeForm, completeButton]);
 
-    return { meta, status, error, button, arriveForm, arriveButton, form, root };
+    return { meta, status, error, button, arriveForm, form, completeForm, completeButton, root };
 }
 
 function jsonResponse(status, payload) {
@@ -388,5 +407,30 @@ describe('order start helpers', () => {
 
         expect(() => initOrderStartForms(null)).not.toThrow();
         expect(() => initOrderStartForms({})).not.toThrow();
+    });
+
+    it('shows the complete form after successful start', async () => {
+        const { root, form, status, error, button, arriveForm } = createPage();
+
+        const result = await submitOrderStartForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(200, { status: 'in_progress' })),
+        });
+
+        expect(result.ok).toBe(true);
+        expect(status.textContent).toBe('in_progress');
+        expect(form.hidden).toBe(true);
+        expect(arriveForm.hidden).toBe(true);
+        expect(error.hidden).toBe(true);
+
+        // After successful start, the complete form should be shown and button enabled
+        const completeForm = root.querySelector('[data-order-complete-form]');
+        const completeButton = root.querySelector('[data-order-complete-button]');
+
+        expect(completeForm).not.toBeNull();
+        expect(completeForm.hidden).toBe(false);
+        expect(completeButton).not.toBeNull();
+        expect(completeButton.disabled).toBe(false);
+        expect(status.textContent).toBe('in_progress');
     });
 });
