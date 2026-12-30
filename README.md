@@ -196,13 +196,16 @@ being printed in workflow logs.
 3. Wait for the "Publish test hosting URL" step. The URL is printed in the "Tunnel URL"/"Public URL" step logs, added to the job summary (`$GITHUB_STEP_SUMMARY`), uploaded as the `tunnel-url` artifact (`tunnel-url.txt`), and exposed as the job/workflow output `base_url` for the smoke workflow (#10).
 4. The live URL is available while the run is active through the step output, job summary, and `tunnel-url` artifact. The `base_url` job/workflow output is finalized only when the hosting job finishes, so a live smoke workflow (#10) must consume the artifact or receive the URL as an explicit input while this run is active rather than waiting for the hosting job output after cleanup.
 
-Limitations: the URL is a temporary Cloudflare quick tunnel
-(`cloudflared`, `trycloudflare.com`) that stops working when the job ends,
-fails, is cancelled, or reaches `duration_hours`. Cloudflare quick tunnels
-do not show a browser caution page, so the HTTP smoke and headless PWA
-smoke use a real mobile Chrome User-Agent without any tunnel bypass headers
-or non-browser User-Agent workarounds; the hosting workflow also verifies
-`/` with that mobile User-Agent and requires the application shell.
+Limitations: the URL is a temporary tunnel that stops working when the job
+ends, fails, is cancelled, or reaches `duration_hours`. The workflow first
+uses a Cloudflare quick tunnel (`cloudflared`, `trycloudflare.com`); if a
+fresh quick-tunnel hostname does not resolve in time, it retries and then
+uses a Pinggy fallback (`run.pinggy-free.link`), which shows a one-time
+browser caution page and expires after about an hour. The hosting workflow
+verifies `/` with a real mobile Chrome User-Agent and sends the
+`X-Pinggy-No-Screen: true` request header so the check bypasses a Pinggy
+caution page; Cloudflare ignores that header and requires the application
+shell.
 The SQLite database is created inside the job and is discarded during cleanup,
 so data is ephemeral and not shared between runs. This is a test/demo
 environment, not production. `APP_URL` is set dynamically to the tunnel origin,

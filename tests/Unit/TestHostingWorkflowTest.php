@@ -55,7 +55,7 @@ class TestHostingWorkflowTest extends TestCase
             'Publish frontend assets to CDN branch',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
-            'Start Cloudflare quick tunnel',
+            'Start tunnel with Cloudflare quick tunnel and Pinggy fallback',
             'Start Laravel application',
             'Verify public URL',
             'Publish test hosting URL',
@@ -68,7 +68,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertSame($expectedOrder, $stepNames);
 
         $this->assertStringContainsString('        id: duration', $steps['Validate duration input']);
-        $this->assertStringContainsString('        id: tunnel', $steps['Start Cloudflare quick tunnel']);
+        $this->assertStringContainsString('        id: tunnel', $steps['Start tunnel with Cloudflare quick tunnel and Pinggy fallback']);
         $this->assertStringContainsString('if: always()', $steps['Stop tunnel and remove ephemeral database']);
         $this->assertStringNotContainsString('if: always()', $steps['Keep test hosting alive for requested duration']);
     }
@@ -102,7 +102,7 @@ class TestHostingWorkflowTest extends TestCase
             'Publish frontend assets to CDN branch',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
-            'Start Cloudflare quick tunnel',
+            'Start tunnel with Cloudflare quick tunnel and Pinggy fallback',
             'Start Laravel application',
             'Verify public URL',
             'Publish test hosting URL',
@@ -139,7 +139,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('while this run is still active', $workflow);
     }
 
-    public function test_workflow_builds_and_starts_app_and_cloudflare_tunnel(): void
+    public function test_workflow_builds_and_starts_app_with_cdn_assets_and_tunnel_fallback(): void
     {
         $workflow = $this->read('.github/workflows/test-hosting.yml');
 
@@ -161,7 +161,9 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('https://[a-z0-9-]+\.trycloudflare\.com', $workflow);
         $this->assertStringContainsString('Timed out waiting for Cloudflare tunnel to publish a public URL', $workflow);
         $this->assertStringContainsString('Cloudflare tunnel exited before publishing a public URL', $workflow);
-        $this->assertStringNotContainsString('pinggy', strtolower($workflow));
+        $this->assertStringContainsString('pinggy.io', strtolower($workflow));
+        $this->assertStringContainsString('Pinggy tunnel exited before publishing a public URL', $workflow);
+        $this->assertStringContainsString('falling back to Pinggy', $workflow);
         $this->assertStringContainsString('echo "APP_URL=$url" >> "$GITHUB_ENV"', $workflow);
         $this->assertStringNotContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);
     }
@@ -191,6 +193,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('"$BASE_URL/"', $workflow);
         $this->assertStringContainsString('MOBILE_USER_AGENT', $workflow);
         $this->assertStringContainsString('-A "$MOBILE_USER_AGENT"', $workflow);
+        $this->assertStringContainsString('-H "X-Pinggy-No-Screen: true"', $workflow);
         $this->assertStringContainsString('root_status', $workflow);
         $this->assertStringContainsString('root_has_shell', $workflow);
         $this->assertStringContainsString('grep -Eq \'data-role=|id="main-content"|app-shell\'', $workflow);
@@ -202,6 +205,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('sleep 60', $workflow);
         $this->assertStringContainsString('Laravel server exited unexpectedly', $workflow);
         $this->assertStringContainsString('Cloudflare tunnel exited unexpectedly', $workflow);
+        $this->assertStringContainsString('Cloudflare quick tunnel unavailable; falling back to Pinggy', $workflow);
     }
 
     public function test_workflow_publishes_url_summary_and_artifact(): void
@@ -267,8 +271,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('ephemeral', $readme);
         $this->assertStringContainsString('cloudflared', $readme);
         $this->assertStringContainsString('trycloudflare.com', $readme);
-        $this->assertStringNotContainsString('pinggy.io', strtolower($readme));
-        $this->assertStringNotContainsString('X-Pinggy-No-Screen', $readme);
+        $this->assertStringContainsString('Pinggy fallback', $readme);
     }
 
     /**
