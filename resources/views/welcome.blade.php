@@ -19,7 +19,7 @@
         </div>
     </x-slot:header>
 
-    <div class="space-y-4" data-location-track>
+    <div class="space-y-4">
         <p class="text-sm text-taxi-danger" data-location-error role="alert" hidden></p>
 
         <x-card>

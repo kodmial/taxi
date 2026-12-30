@@ -357,13 +357,14 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
 
     const requestOptions = { ...options, document: root };
 
+    let disposed = false;
     let lastAttemptAt = null;
     let inFlight = false;
     let pending = null;
     let timer = null;
 
     const flush = async () => {
-        if (inFlight || !pending) {
+        if (disposed || inFlight || !pending) {
             return;
         }
 
@@ -372,20 +373,12 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
         inFlight = true;
         lastAttemptAt = Date.now();
 
-        let result = { ok: false, status: 0, data: null };
-
         try {
-            result = await updateLocation(payload.latitude, payload.longitude, requestOptions);
+            await updateLocation(payload.latitude, payload.longitude, requestOptions);
         } finally {
             inFlight = false;
 
-            if (!result || !result.ok) {
-                lastAttemptAt = null;
-
-                if (pending && timer === null) {
-                    void flush();
-                }
-            } else if (pending && timer === null) {
+            if (!disposed && pending && timer === null) {
                 const delay = Math.max(0, LOCATION_THROTTLE_MS - (Date.now() - lastAttemptAt));
 
                 if (delay === 0) {
@@ -401,6 +394,10 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
     };
 
     const scheduleUpdate = (position) => {
+        if (disposed) {
+            return;
+        }
+
         pending = {
             latitude: position.latitude,
             longitude: position.longitude,
@@ -454,8 +451,16 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
     }
 
     const cleanup = () => {
+        disposed = true;
         unsubscribePosition();
         unsubscribeError();
+
+        if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+        }
+
+        pending = null;
 
         if (mapReadyTarget) {
             try {
@@ -464,8 +469,22 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
                 // Ignore cleanup failures.
             }
         }
+
+        try {
+            win?.removeEventListener?.('pagehide', cleanup);
+            win?.removeEventListener?.('beforeunload', cleanup);
+        } catch {
+            // Ignore cleanup failures.
+        }
     };
     cleanupActiveTracking = cleanup;
+
+    try {
+        win?.addEventListener?.('pagehide', cleanup);
+        win?.addEventListener?.('beforeunload', cleanup);
+    } catch {
+        // Ignore lifecycle listener failures.
+    }
 
     const watchId = startGeolocationWatch({
         ...options,
