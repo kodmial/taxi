@@ -373,21 +373,31 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
         inFlight = true;
         lastAttemptAt = Date.now();
 
+        let result = { ok: false, status: 0, data: null };
+
         try {
-            await updateLocation(payload.latitude, payload.longitude, requestOptions);
+            result = await updateLocation(payload.latitude, payload.longitude, requestOptions);
         } finally {
             inFlight = false;
 
-            if (!disposed && pending && timer === null) {
-                const delay = Math.max(0, LOCATION_THROTTLE_MS - (Date.now() - lastAttemptAt));
+            if (!disposed) {
+                if (!result || !result.ok) {
+                    lastAttemptAt = null;
 
-                if (delay === 0) {
-                    void flush();
-                } else {
-                    timer = setTimeout(() => {
-                        timer = null;
+                    if (pending && timer === null) {
                         void flush();
-                    }, delay);
+                    }
+                } else if (pending && timer === null) {
+                    const delay = Math.max(0, LOCATION_THROTTLE_MS - (Date.now() - lastAttemptAt));
+
+                    if (delay === 0) {
+                        void flush();
+                    } else {
+                        timer = setTimeout(() => {
+                            timer = null;
+                            void flush();
+                        }, delay);
+                    }
                 }
             }
         }
