@@ -24,7 +24,7 @@ class DockerConfigurationTest extends TestCase
         $this->assertStringContainsString('RUN npm run build', $dockerfile);
         $this->assertStringContainsString('FROM php:8.4-cli-bookworm AS runtime', $dockerfile);
         $this->assertStringContainsString('docker-php-ext-install', $dockerfile);
-        $this->assertStringContainsString('pdo_sqlite', $dockerfile);
+        $this->assertStringContainsString('bcmath intl mbstring', $dockerfile);
         $this->assertStringContainsString('composer install', $dockerfile);
         $this->assertStringContainsString('--no-dev', $dockerfile);
         $this->assertStringContainsString('COPY --from=assets /app/public/build ./public/build', $dockerfile);

@@ -20,7 +20,7 @@ RUN apt-get update \
         libonig-dev \
         libsqlite3-dev \
         unzip \
-    && docker-php-ext-install -j"$(nproc)" bcmath intl mbstring pdo_sqlite sqlite3 \
+    && docker-php-ext-install -j"$(nproc)" bcmath intl mbstring \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
