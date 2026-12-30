@@ -113,7 +113,6 @@ Route::middleware(['auth', 'role:driver'])->post('/api/orders/{order}/accept', [
 
 Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.')->group(function () {
     Route::post('/orders/{order}/arrive', [OrderArrivalController::class, 'arrive'])
-        ->whereNumber('order')
         ->name('orders.arrive');
     Route::post('/orders/{order}/cancel', [OrderCancellationController::class, 'cancel'])
         ->name('orders.cancel');
