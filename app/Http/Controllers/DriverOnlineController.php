@@ -38,17 +38,16 @@ class DriverOnlineController extends Controller
 
         /** @var User $driver */
         $driver = $request->user();
-        $currentlyOnline = (bool) $driver->is_online;
-
-        if ($currentlyOnline === $online) {
-            return $this->stateResponse($request, $online);
-        }
 
         $updated = $driver->getConnection()->transaction(function () use ($driver, $online) {
             $lockedDriver = User::query()
                 ->whereKey($driver->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if ((bool) $lockedDriver->is_online === $online) {
+                return true;
+            }
 
             if ($this->hasActiveOrder($lockedDriver)) {
                 return false;
@@ -97,6 +96,10 @@ class DriverOnlineController extends Controller
             $decoded = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             $this->invalidPayload($request, __('The request payload must be valid JSON.'));
+        }
+
+        if ($decoded === []) {
+            return;
         }
 
         if (! $decoded instanceof stdClass) {
