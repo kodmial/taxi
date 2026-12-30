@@ -1,3 +1,4 @@
+import { initDriverOnlineForms } from './driver-online.js';
 import { initDriverProfileForms } from './driver-profile.js';
 import { initLocationTracking } from './location.js';
 import { initMapElements } from './yandex-maps.js';
@@ -157,6 +158,7 @@ document.querySelectorAll(sheetSelector).forEach((sheet) => {
     }
 });
 
+initDriverOnlineForms(document);
 initDriverProfileForms(document);
 initLocationTracking(document);
 void initMapElements(document);
