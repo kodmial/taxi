@@ -16,6 +16,7 @@ export const AVAILABLE_ORDERS_POLL_MAX_FIRST_DELAY_MS = 1000;
 export const AVAILABLE_ORDERS_POLL_BACKOFF_BASE_MS = 2000;
 export const AVAILABLE_ORDERS_POLL_BACKOFF_FACTOR = 2;
 export const AVAILABLE_ORDERS_POLL_MAX_BACKOFF_MS = 30000;
+export const AVAILABLE_ORDERS_FETCH_TIMEOUT_MS = 10000;
 
 export const AVAILABLE_ORDER_MARKER_PREFIX = 'available-order-';
 export const AVAILABLE_ORDERS_NETWORK_ERROR_MESSAGE = 'Connection lost. Retrying shortly.';
@@ -33,6 +34,7 @@ const AVAILABLE_ORDERS_STATE_LABELS = {
 };
 
 const markerRegistry = new WeakMap();
+const orderItemRenderKeys = new WeakMap();
 
 function isObject(value) {
     return value !== null && typeof value === 'object';
@@ -291,6 +293,23 @@ export async function fetchAvailableOrders(options = {}) {
     }
 
     const endpoint = options.endpoint || AVAILABLE_ORDERS_ENDPOINT;
+    const configuredTimeout = finiteNumber(options.timeoutMs ?? options.timeout);
+    const timeoutMs = configuredTimeout !== null && configuredTimeout > 0
+        ? configuredTimeout
+        : AVAILABLE_ORDERS_FETCH_TIMEOUT_MS;
+    const AbortControllerImpl = options.AbortController ?? globalThis.AbortController;
+    const setTimer = options.setTimeout ?? ((callback, delay) => setTimeout(callback, delay));
+    const clearTimer = options.clearTimeout ?? ((timer) => clearTimeout(timer));
+    let abortController = null;
+
+    if (typeof AbortControllerImpl === 'function') {
+        try {
+            abortController = new AbortControllerImpl();
+        } catch {
+            abortController = null;
+        }
+    }
+
     const request = {
         method: 'GET',
         headers: {
@@ -299,7 +318,23 @@ export async function fetchAvailableOrders(options = {}) {
         credentials: 'same-origin',
     };
 
-    try {
+    if (abortController?.signal) {
+        request.signal = abortController.signal;
+    }
+
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimer(() => {
+            timer = null;
+            try {
+                abortController?.abort();
+            } catch {
+                // Ignore abort failures; the timeout still rejects the request.
+            }
+            reject(new Error('Request timed out'));
+        }, timeoutMs);
+    });
+    const requestPromise = (async () => {
         const response = await fetchImpl(endpoint, request);
         let data = null;
 
@@ -317,8 +352,16 @@ export async function fetchAvailableOrders(options = {}) {
             : status >= 200 && status < 300;
 
         return { ok: Boolean(ok), status, data, networkError: false };
+    })();
+
+    try {
+        return await Promise.race([requestPromise, timeout]);
     } catch {
         return { ok: false, status: 0, data: null, networkError: true };
+    } finally {
+        if (timer !== null) {
+            clearTimer(timer);
+        }
     }
 }
 
@@ -631,6 +674,121 @@ function buildOrderItem(doc, order, options) {
     return item;
 }
 
+function orderRenderKey(order, options) {
+    const id = String(order.id);
+    const pickup = typeof order.pickup_address === 'string' && order.pickup_address.trim() !== ''
+        ? order.pickup_address
+        : `Order #${order.id}`;
+    const destination = typeof order.destination_address === 'string' ? order.destination_address : '';
+    const status = typeof order.status === 'string' ? order.status : '';
+
+    return JSON.stringify([id, pickup, destination, status, options.acceptLabel || 'Accept order']);
+}
+
+function childNodesOf(element) {
+    if (!element) {
+        return [];
+    }
+
+    if (Array.isArray(element.children)) {
+        return [...element.children];
+    }
+
+    if (typeof element.childNodes !== 'undefined' && element.childNodes !== null) {
+        return Array.from(element.childNodes);
+    }
+
+    return [];
+}
+
+function placeChildBefore(parent, child, reference) {
+    if (!parent) {
+        return;
+    }
+
+    if (typeof parent.insertBefore === 'function') {
+        try {
+            parent.insertBefore(child, reference || null);
+            return;
+        } catch {
+            // Fall through to the simple append fallback.
+        }
+    }
+
+    if (Array.isArray(parent.children)) {
+        if (child.parent && typeof child.parent.removeChild === 'function') {
+            child.parent.removeChild(child);
+        } else if (Array.isArray(child.parent?.children)) {
+            const oldIndex = child.parent.children.indexOf(child);
+
+            if (oldIndex >= 0) {
+                child.parent.children.splice(oldIndex, 1);
+            }
+        }
+
+        const index = reference ? parent.children.indexOf(reference) : -1;
+
+        if (index >= 0) {
+            child.parent = parent;
+            child.ownerDocument = parent.ownerDocument || child.ownerDocument;
+            parent.children.splice(index, 0, child);
+            return;
+        }
+    }
+
+    parent.appendChild?.(child);
+}
+
+function updateOrderItem(doc, item, order, options) {
+    const form = queryOne(item, '[data-order-accept-form]');
+
+    childNodesOf(item).forEach((child) => {
+        if (child !== form) {
+            item.removeChild?.(child);
+        }
+    });
+
+    const pickup = typeof order.pickup_address === 'string' && order.pickup_address.trim() !== ''
+        ? order.pickup_address
+        : `Order #${order.id}`;
+    const destination = typeof order.destination_address === 'string' ? order.destination_address : '';
+    const status = typeof order.status === 'string' ? order.status : '';
+    const nodes = [];
+    const addNode = (tagName, text, attributes) => {
+        const node = createElement(doc, tagName);
+        Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+        node.textContent = text;
+        nodes.push(node);
+    };
+
+    addNode('p', pickup, {
+        'data-available-order-pickup': '',
+        class: 'text-sm font-semibold',
+    });
+
+    if (destination !== '') {
+        addNode('p', destination, {
+            'data-available-order-destination': '',
+            class: 'mt-1 text-sm text-taxi-muted',
+        });
+    }
+
+    if (status !== '') {
+        addNode('p', status, {
+            'data-available-order-status': status,
+            class: 'mt-1 text-xs text-taxi-muted',
+        });
+    }
+
+    nodes.forEach((node) => {
+        placeChildBefore(item, node, form);
+    });
+
+    if (!form) {
+        item.appendChild?.(createAcceptForm(doc, order, options));
+    }
+}
+
 /**
  * Render the available orders list and empty state.
  */
@@ -640,28 +798,64 @@ export function renderAvailableOrders(root, orders, options = {}) {
     const normalized = Array.isArray(orders) ? orders : [];
 
     if (list) {
-        removeChildren(list);
-
         const doc = list.ownerDocument
             || panel?.ownerDocument
             || root?.ownerDocument
             || (typeof globalThis.document !== 'undefined' ? globalThis.document : null);
 
         if (doc && typeof doc.createElement === 'function') {
-            const nodes = normalized.map((order) => buildOrderItem(doc, order, options));
+            const existingById = new Map();
 
-            if (typeof list.replaceChildren === 'function') {
-                try {
-                    list.replaceChildren(...nodes);
-                } catch {
-                    nodes.forEach((node) => list.appendChild?.(node));
+            childNodesOf(list).forEach((child) => {
+                const id = child.getAttribute?.('data-available-order-id');
+
+                if (id !== null && id !== undefined && String(id).trim() !== '' && !existingById.has(String(id))) {
+                    existingById.set(String(id), child);
                 }
-            } else {
-                nodes.forEach((node) => list.appendChild?.(node));
-            }
+            });
+
+            const nodes = normalized.map((order) => {
+                const id = String(order.id);
+                const key = orderRenderKey(order, options);
+                const existing = existingById.get(id);
+
+                if (existing) {
+                    existingById.delete(id);
+
+                    if (orderItemRenderKeys.get(existing) !== key) {
+                        updateOrderItem(doc, existing, order, options);
+                        orderItemRenderKeys.set(existing, key);
+                    }
+
+                    return existing;
+                }
+
+                const item = buildOrderItem(doc, order, options);
+                orderItemRenderKeys.set(item, key);
+
+                return item;
+            });
+
+            existingById.forEach((child) => {
+                list.removeChild?.(child);
+            });
+            childNodesOf(list).forEach((child) => {
+                if (!nodes.includes(child)) {
+                    list.removeChild?.(child);
+                }
+            });
+
+            nodes.forEach((node, index) => {
+                const current = childNodesOf(list)[index];
+
+                if (current !== node) {
+                    placeChildBefore(list, node, current);
+                }
+            });
 
             initOrderAcceptForms(doc, options.acceptOptions || {});
         } else {
+            removeChildren(list);
             list.textContent = normalized
                 .map((order) => `${order.pickup_address || `Order #${order.id}`} ${order.destination_address || ''}`.trim())
                 .join('\n');
@@ -920,12 +1114,18 @@ export function createAvailableOrdersPoller(options = {}) {
         }
 
         const runId = generation;
-        setState('loading');
+
+        if (!hasSnapshot && state !== 'retrying') {
+            setState('loading');
+        }
 
         const result = await fetchAvailableOrders({
             fetch: options.fetch,
             fetchImpl: options.fetchImpl,
             endpoint,
+            timeoutMs: options.timeoutMs ?? options.timeout,
+            setTimeout: options.setTimeout,
+            clearTimeout: options.clearTimeout,
         });
 
         if (stopped || runId !== generation) {
@@ -1153,9 +1353,9 @@ export function initAvailableOrdersPolling(root = typeof globalThis.document !==
         sync();
     };
 
-    const onActiveOrder = () => {
-        activeOrder = true;
-        sync('active-order');
+    const onActiveOrder = (event) => {
+        activeOrder = Boolean(event?.detail?.order);
+        sync(activeOrder ? 'active-order' : 'no-active-order');
     };
 
     const onOrderAccepted = () => {
@@ -1222,7 +1422,7 @@ export function initAvailableOrdersPolling(root = typeof globalThis.document !==
             return controller;
         },
         handleActiveOrder() {
-            onActiveOrder();
+            onActiveOrder({ detail: { order: true } });
             return controller;
         },
         dispose() {

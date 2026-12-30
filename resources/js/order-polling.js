@@ -453,6 +453,8 @@ export function createOrderPoller(options = {}) {
 
         if (order !== null && order !== undefined) {
             dispatchDriverEvent(root, DRIVER_ACTIVE_ORDER_EVENT, { order });
+        } else {
+            dispatchDriverEvent(root, DRIVER_ACTIVE_ORDER_EVENT, { order: null });
         }
 
         options.onUpdate?.(order);

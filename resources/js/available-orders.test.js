@@ -517,11 +517,12 @@ describe('available orders fetch and helpers', () => {
 
         const result = await fetchAvailableOrders({ fetch: fetchMock });
 
-        expect(fetchMock).toHaveBeenCalledWith('/api/orders/available', {
+        expect(fetchMock).toHaveBeenCalledWith('/api/orders/available', expect.objectContaining({
             method: 'GET',
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
-        });
+            signal: expect.any(AbortSignal),
+        }));
         expect(result).toEqual({
             ok: true,
             status: 200,
@@ -716,11 +717,12 @@ describe('available orders driver home auto polling', () => {
 
         await page.scheduler.runNext();
 
-        expect(page.fetchMock).toHaveBeenCalledWith('/api/orders/available', {
+        expect(page.fetchMock).toHaveBeenCalledWith('/api/orders/available', expect.objectContaining({
             method: 'GET',
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
-        });
+            signal: expect.any(AbortSignal),
+        }));
         expect(renderedOrderIds(page.list)).toEqual(['1', '2']);
         expect(page.list.children[0].textContent).toBe('');
         expect(page.list.children[0].children[0].textContent).toBe('Pickup 1');
