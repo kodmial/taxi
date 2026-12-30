@@ -1034,6 +1034,36 @@ describe('order polling initialization', () => {
         poller.stop();
     });
 
+    it('redirects the driver home when polling returns an active order', async () => {
+        const document = new FakeDocument();
+        const driverHome = new FakeElement('div', { attributes: { 'data-driver-home': '' } });
+        const page = createPanel();
+        const scheduler = createScheduler();
+        const location = { assign: vi.fn() };
+        const updates = [];
+        const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { order: fullOrder() }));
+
+        driverHome.appendChild(page.panel);
+        document.appendToBody(driverHome);
+
+        const poller = initOrderPolling(document, {
+            location,
+            fetch: fetchMock,
+            window: null,
+            setTimeout: scheduler.setTimeout,
+            clearTimeout: scheduler.clearTimeout,
+            onUpdate: (order) => updates.push(order),
+        });
+
+        expect(poller).not.toBeNull();
+        await scheduler.runNext();
+
+        expect(location.assign).toHaveBeenCalledWith('/driver/orders/active');
+        expect(updates).toHaveLength(1);
+        expect(page.status.textContent).toBe('accepted');
+        poller.stop();
+    });
+
     it('supports a panel passed directly and skips documents without a polling panel', () => {
         const page = createPanel();
         const scheduler = createScheduler();
