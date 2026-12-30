@@ -158,9 +158,23 @@ describe('smoke-check', () => {
 
         await expect(
             runSmokeChecks('https://example.lhr.life', {
+                fetchImpl: fetchFor({ '/health': response(200, 'not-json', 'application/json') }),
+            }),
+        ).rejects.toThrow(/health check failed for https:\/\/example\.lhr\.life\/health: HTTP 200; invalid JSON; body:/);
+
+        await expect(
+            runSmokeChecks('https://example.lhr.life', {
                 fetchImpl: fetchFor({ '/health': response(200, '{"status":"no"}', 'application/json') }),
             }),
-        ).rejects.toThrow(/expected status=ok/);
+        ).rejects.toThrow(/HTTP 200; expected status=ok/);
+    });
+
+    it('fails on redirects instead of following them', async () => {
+        await expect(
+            runSmokeChecks('https://example.lhr.life', {
+                fetchImpl: fetchFor({ '/': response(302, 'Redirecting', 'text/html') }),
+            }),
+        ).rejects.toThrow(/root check failed for https:\/\/example\.lhr\.life\/: expected HTTP 200, got HTTP 302; body:/);
     });
 
     it('fails on missing shell marker or broken Vite asset', async () => {
@@ -168,7 +182,7 @@ describe('smoke-check', () => {
             runSmokeChecks('https://example.lhr.life', {
                 fetchImpl: fetchFor({ '/': response(200, '<!doctype html><html><head><meta name="viewport"></head><body>bare</body></html>') }),
             }),
-        ).rejects.toThrow(/shell marker not found/);
+        ).rejects.toThrow(/root check failed for https:\/\/example\.lhr\.life\/: HTTP 200; shell marker not found; body:/);
 
         await expect(
             runSmokeChecks('https://example.lhr.life', {
@@ -182,13 +196,13 @@ describe('smoke-check', () => {
             runSmokeChecks('https://example.lhr.life', {
                 fetchImpl: fetchFor({ '/login': response(200, html('<input name="email">')) }),
             }),
-        ).rejects.toThrow(/email\/password fields not found/);
+        ).rejects.toThrow(/login check failed for https:\/\/example\.lhr\.life\/login: HTTP 200; email\/password fields not found; body:/);
 
         await expect(
             runSmokeChecks('https://example.lhr.life', {
                 fetchImpl: fetchFor({ '/register': response(200, html('<select name="role"></select>')) }),
             }),
-        ).rejects.toThrow(/role selection fields not found/);
+        ).rejects.toThrow(/register check failed for https:\/\/example\.lhr\.life\/register: HTTP 200; role selection fields not found; body:/);
 
         await expect(
             runSmokeChecks('https://example.lhr.life', {

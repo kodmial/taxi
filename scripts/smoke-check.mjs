@@ -279,7 +279,7 @@ async function fetchText(fetchImpl, url, headers, timeoutMs) {
     try {
         const response = await fetchImpl(url, {
             method: 'GET',
-            redirect: 'follow',
+            redirect: 'manual',
             headers: {
                 'User-Agent': MOBILE_USER_AGENT,
                 ...headers,
@@ -316,11 +316,11 @@ function assertHtml(name, url, response) {
     assertStatus(name, url, response);
 
     if (!/<!doctype html>/i.test(response.body)) {
-        throw new Error(`${name} check failed for ${url}: missing HTML doctype; body: ${fragment(response.body)}`);
+        throw new Error(`${name} check failed for ${url}: HTTP ${response.status}; missing HTML doctype; body: ${fragment(response.body)}`);
     }
 
     if (!/<meta\b[^>]*name=["']viewport["'][^>]*>/i.test(response.body)) {
-        throw new Error(`${name} check failed for ${url}: missing mobile viewport meta; body: ${fragment(response.body)}`);
+        throw new Error(`${name} check failed for ${url}: HTTP ${response.status}; missing mobile viewport meta; body: ${fragment(response.body)}`);
     }
 }
 
@@ -352,13 +352,13 @@ export async function runSmokeChecks(baseUrl, options = {}) {
         healthPayload = JSON.parse(health.response.body);
     } catch {
         throw new Error(
-            `health check failed for ${health.url}: invalid JSON; body: ${fragment(health.response.body)}`,
+            `health check failed for ${health.url}: HTTP ${health.response.status}; invalid JSON; body: ${fragment(health.response.body)}`,
         );
     }
 
     if (healthPayload?.status !== 'ok') {
         throw new Error(
-            `health check failed for ${health.url}: expected status=ok, got ${JSON.stringify(healthPayload?.status)}; body: ${fragment(health.response.body)}`,
+            `health check failed for ${health.url}: HTTP ${health.response.status}; expected status=ok, got ${JSON.stringify(healthPayload?.status)}; body: ${fragment(health.response.body)}`,
         );
     }
 
@@ -367,14 +367,14 @@ export async function runSmokeChecks(baseUrl, options = {}) {
 
     if (!SHELL_MARKERS.some((marker) => root.response.body.includes(marker))) {
         throw new Error(
-            `root check failed for ${root.url}: shell marker not found; body: ${fragment(root.response.body)}`,
+            `root check failed for ${root.url}: HTTP ${root.response.status}; shell marker not found; body: ${fragment(root.response.body)}`,
         );
     }
 
     const assets = extractViteAssets(root.response.body, normalizedBaseUrl);
 
     if (assets.length === 0) {
-        throw new Error(`root check failed for ${root.url}: no Vite asset URL found; body: ${fragment(root.response.body)}`);
+        throw new Error(`root check failed for ${root.url}: HTTP ${root.response.status}; no Vite asset URL found; body: ${fragment(root.response.body)}`);
     }
 
     for (const assetUrl of assets) {
@@ -393,7 +393,7 @@ export async function runSmokeChecks(baseUrl, options = {}) {
     assertHtml('login', login.url, login.response);
 
     if (!/name=["']email["']/i.test(login.response.body) || !/name=["']password["']/i.test(login.response.body)) {
-        throw new Error(`login check failed for ${login.url}: email/password fields not found; body: ${fragment(login.response.body)}`);
+        throw new Error(`login check failed for ${login.url}: HTTP ${login.response.status}; email/password fields not found; body: ${fragment(login.response.body)}`);
     }
 
     const register = await get('register', '/register', { Accept: 'text/html' });
@@ -404,7 +404,7 @@ export async function runSmokeChecks(baseUrl, options = {}) {
         !/value=["']client["']/i.test(register.response.body) ||
         !/value=["']driver["']/i.test(register.response.body)
     ) {
-        throw new Error(`register check failed for ${register.url}: role selection fields not found; body: ${fragment(register.response.body)}`);
+        throw new Error(`register check failed for ${register.url}: HTTP ${register.response.status}; role selection fields not found; body: ${fragment(register.response.body)}`);
     }
 
     return {

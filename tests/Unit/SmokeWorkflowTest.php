@@ -15,14 +15,15 @@ class SmokeWorkflowTest extends TestCase
         $this->root = dirname(__DIR__, 2);
     }
 
-    public function test_workflow_is_manual_with_required_base_url_and_can_consume_hosting_outputs(): void
+    public function test_workflow_is_manual_with_optional_base_url_and_can_consume_hosting_outputs(): void
     {
         $workflow = $this->read('.github/workflows/smoke.yml');
 
         $this->assertMatchesRegularExpression('/^name: Smoke test temporary hosting$/m', $workflow);
         $this->assertMatchesRegularExpression('/^on:\n  workflow_dispatch:/m', $workflow);
         $this->assertMatchesRegularExpression('/^  workflow_call:/m', $workflow);
-        $this->assertMatchesRegularExpression('/^      base_url:\n        description: .+\n        required: true$/m', $workflow);
+        $this->assertMatchesRegularExpression('/^      base_url:\n        description: .+\n        required: false\n        default: \'\'$/m', $workflow);
+        $this->assertStringNotContainsString('required: true', $workflow);
         $this->assertStringContainsString('hosting_run_id:', $workflow);
         $this->assertStringContainsString('step_summary:', $workflow);
         $this->assertStringContainsString('tunnel-url.txt', $workflow);

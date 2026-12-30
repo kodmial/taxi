@@ -5,7 +5,8 @@ on:
     inputs:
       base_url:
         description: Public HTTPS URL of the temporary test host (or workflow #7 base_url output)
-        required: true
+        required: false
+        default: ''
         type: string
       hosting_run_id:
         description: Optional Temporary test hosting run id to read the tunnel-url artifact or base_url output
