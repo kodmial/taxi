@@ -76,7 +76,7 @@ class OrderArrivalController extends Controller
      */
     private function invalidPayload(Request $request, string $message): never
     {
-        if ($request->expectsJson()) {
+        if ($this->wantsJson($request)) {
             throw ValidationException::withMessages([
                 'payload' => [$message],
             ]);
