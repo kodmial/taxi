@@ -45,6 +45,31 @@ class OrderCancellationTest extends TestCase
         ], $headers)), $raw);
     }
 
+    /**
+     * The exact JSON success contract per role: the driver endpoint returns
+     * `status` plus `redirect` (CANCEL-01) while the client endpoint keeps the
+     * ORDER-07 order payload (PAX-03).
+     *
+     * @return array<string, mixed>
+     */
+    private function expectedSuccessPayload(string $actorRole, Order $order): array
+    {
+        if ($actorRole === 'driver') {
+            return [
+                'status' => 'cancelled',
+                'redirect' => '/driver',
+            ];
+        }
+
+        return [
+            'order' => [
+                'id' => $order->id,
+                'status' => 'cancelled',
+            ],
+            'status' => 'cancelled',
+        ];
+    }
+
     public function test_client_cancels_own_order_from_every_active_status_and_receives_contract_payload(): void
     {
         foreach (OrderStatus::ACTIVE_VALUES as $status) {
@@ -83,9 +108,11 @@ class OrderCancellationTest extends TestCase
             $this->actingAs($driver)
                 ->postEmptyJson("/driver/orders/{$order->id}/cancel")
                 ->assertOk()
-                ->assertJsonPath('order.id', $order->id)
-                ->assertJsonPath('order.status', 'cancelled')
-                ->assertJsonPath('status', 'cancelled');
+                ->assertHeader('Content-Type', 'application/json')
+                ->assertExactJson([
+                    'status' => 'cancelled',
+                    'redirect' => '/driver',
+                ]);
 
             $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
         }
@@ -374,7 +401,7 @@ class OrderCancellationTest extends TestCase
                 ->withSession(['_token' => $token])
                 ->postEmptyJson($uri, ['X-CSRF-TOKEN' => $token])
                 ->assertOk()
-                ->assertJsonPath('order.status', 'cancelled');
+                ->assertExactJson($this->expectedSuccessPayload($actorRole, $order));
 
             $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
         }
@@ -415,7 +442,7 @@ class OrderCancellationTest extends TestCase
                 ->withSession(['_token' => $token])
                 ->postEmptyJson($uri, ['X-XSRF-TOKEN' => $encryptedXsrfToken])
                 ->assertOk()
-                ->assertJsonPath('order.status', 'cancelled');
+                ->assertExactJson($this->expectedSuccessPayload($actorRole, $order));
 
             $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
         }

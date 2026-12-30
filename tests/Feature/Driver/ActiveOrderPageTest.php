@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Driver;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\User;
 use App\Models\UserLocation;
@@ -152,6 +153,115 @@ class ActiveOrderPageTest extends TestCase
         }
     }
 
+    public function test_active_order_page_shows_cancel_form_for_every_active_status(): void
+    {
+        $states = ['newOrder', 'accepted', 'arrived', 'inProgress'];
+
+        foreach ($states as $state) {
+            $client = User::factory()->client()->create();
+            $driver = User::factory()->driver()->create(['is_online' => true]);
+
+            $order = Order::factory()
+                ->{$state}()
+                ->for($client, 'client')
+                ->for($driver, 'driver')
+                ->create();
+
+            $response = $this->actingAs($driver)->get('/driver/orders/active');
+
+            $response->assertOk()
+                ->assertSee('data-order-cancel-form', false)
+                ->assertSee('action="'.route('driver.orders.cancel', $order).'"', false)
+                ->assertSee('data-order-cancel-button', false)
+                ->assertSee('data-order-cancel-error', false)
+                ->assertSee('data-confirm="Cancel this order?"', false)
+                ->assertSee('data-home-url="/driver"', false)
+                ->assertSee('name="_token"', false)
+                ->assertSee('data-variant="danger"', false)
+                ->assertSee('Cancel order')
+                ->assertSee('min-h-11', false)
+                ->assertSee('w-full', false);
+
+            $html = (string) $response->getContent();
+            $this->assertMatchesRegularExpression(
+                '/<form[^>]*action="'.preg_quote(route('driver.orders.cancel', $order), '/').'"[^>]*>/s',
+                $html,
+            );
+            $this->assertStringContainsString('method="POST"', $html);
+        }
+    }
+
+    public function test_driver_cancels_active_order_returns_home_and_sees_available_orders_again(): void
+    {
+        $this->app['env'] = 'local';
+
+        $client = User::factory()->client()->create();
+        $otherClient = User::factory()->client()->create();
+        $driver = User::factory()->driver()->create(['is_online' => true]);
+        $order = Order::factory()
+            ->accepted()
+            ->for($client, 'client')
+            ->for($driver, 'driver')
+            ->create();
+        $availableOrder = Order::factory()
+            ->newOrder()
+            ->for($otherClient, 'client')
+            ->create(['driver_id' => null]);
+
+        $token = 'cancel-01-token';
+
+        $this->actingAs($driver)
+            ->withSession(['_token' => $token])
+            ->get('/driver/orders/active')
+            ->assertOk()
+            ->assertSee('data-order-cancel-form', false)
+            ->assertSee('action="'.route('driver.orders.cancel', $order).'"', false)
+            ->assertSee('data-confirm="Cancel this order?"', false);
+
+        $this->actingAs($driver)
+            ->withSession(['_token' => $token])
+            ->call(
+                'POST',
+                "/driver/orders/{$order->id}/cancel",
+                [],
+                [],
+                [],
+                $this->transformHeadersToServerVars([
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'X-CSRF-TOKEN' => $token,
+                ]),
+                '{}',
+            )
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson([
+                'status' => 'cancelled',
+                'redirect' => '/driver',
+            ]);
+
+        $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
+        $this->assertSame(0, Order::query()->activeForDriver($driver->id)->count());
+
+        $this->actingAs($driver)
+            ->get('/driver/orders/active')
+            ->assertStatus(302)
+            ->assertRedirect('/driver');
+
+        $this->actingAs($driver)
+            ->get('/driver')
+            ->assertOk()
+            ->assertSee('data-available-orders', false)
+            ->assertSee('data-driver-online-state="online"', false)
+            ->assertDontSee('data-order-cancel-form', false);
+
+        $availableIds = collect(
+            $this->actingAs($driver)->getJson('/api/orders/available')->json(),
+        )->pluck('id')->all();
+
+        $this->assertContains($availableOrder->id, $availableIds);
+    }
+
     public function test_active_order_page_uses_mobile_safe_layout(): void
     {
         config()->set('services.yandex_maps.key', 'active-order-map-key');
@@ -174,6 +284,7 @@ class ActiveOrderPageTest extends TestCase
             ->assertSee('safe-top', false)
             ->assertSee('pb-safe', false)
             ->assertSee('min-w-0 max-w-full space-y-4', false)
+            ->assertSee('data-order-cancel-form', false)
             ->assertSee('w-full', false);
     }
 
