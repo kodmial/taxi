@@ -16,6 +16,39 @@ Route::get('/', function () {
     return view('welcome');
 });
 
+Route::get('/manifest-{role}.webmanifest', function (string $role) {
+    abort_unless(in_array($role, ['client', 'driver'], true), 404);
+
+    $path = public_path("manifest-{$role}.webmanifest");
+    abort_unless(is_file($path), 404);
+
+    return response()->make((string) file_get_contents($path), 200, [
+        'Content-Type' => 'application/manifest+json',
+        'Cache-Control' => 'public, max-age=3600',
+    ]);
+})->where('role', 'client|driver');
+
+Route::get('/icons/{role}/{file}', function (string $role, string $file) {
+    abort_unless(in_array($role, ['client', 'driver'], true), 404);
+
+    $icons = [
+        'icon-192.png',
+        'icon-512.png',
+        'icon-maskable-512.png',
+        'apple-touch-icon-180.png',
+        'favicon.ico',
+    ];
+    abort_unless(in_array($file, $icons, true), 404);
+
+    $path = public_path("icons/{$role}/{$file}");
+    abort_unless(is_file($path), 404);
+
+    return response()->make((string) file_get_contents($path), 200, [
+        'Content-Type' => $file === 'favicon.ico' ? 'image/x-icon' : 'image/png',
+        'Cache-Control' => 'public, max-age=86400',
+    ]);
+})->where('role', 'client|driver')->where('file', '[a-z0-9-]+\.(png|ico)');
+
 Route::middleware('guest')->group(function () {
     Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
     Route::post('/register', [RegisteredUserController::class, 'store'])->middleware('throttle:10,1,register');
