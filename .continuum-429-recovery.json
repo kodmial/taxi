@@ -10,7 +10,7 @@
   "head_sha": "91cc521d4c1c4ff5ae22187244050462a4cafa9e",
   "issue_number": "38",
   "mode": "issue",
-  "model": "opencode/deepseek-v4.1-flash-free",
+  "model": "opencode/mimo-v2.6-flash-free",
   "not_before": "",
   "operation_id": "opencode-429-issue-issue38",
   "pr_number": "",
