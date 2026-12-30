@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,9 +8,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const SW_VERSION_PLACEHOLDER = '__SW_VERSION__';
-export const SW_FALLBACK_GIT_SHA = 'local';
 export const SW_TEMPLATE_PATH = 'resources/pwa/sw.js';
 export const SW_OUTPUT_PATH = 'public/sw.js';
+
+export function createFallbackBuildId() {
+    return `${Date.now().toString(16)}${randomBytes(4).toString('hex')}`;
+}
 
 export function readPackageVersion(rootDir = ROOT_DIR) {
     const packageJson = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf8'));
@@ -35,9 +39,9 @@ export function readGitShortSha(rootDir = ROOT_DIR) {
             stdio: ['ignore', 'pipe', 'ignore'],
         }).trim();
 
-        return sha === '' ? SW_FALLBACK_GIT_SHA : sha;
+        return sha === '' ? createFallbackBuildId() : sha;
     } catch {
-        return SW_FALLBACK_GIT_SHA;
+        return createFallbackBuildId();
     }
 }
 

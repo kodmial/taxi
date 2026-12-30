@@ -8,7 +8,6 @@ import {
     readGitShortSha,
     readPackageVersion,
     renderServiceWorker,
-    SW_FALLBACK_GIT_SHA,
     SW_VERSION_PLACEHOLDER,
 } from './build-sw.mjs';
 
@@ -31,7 +30,7 @@ describe('service worker build versioning', () => {
         expect(() => composeSwVersion('2.1.0', '')).toThrow(/gitSha is required/);
     });
 
-    it('falls back to a stable non-git version when git is unavailable', () => {
+    it('derives a unique non-git version when git is unavailable', () => {
         const directory = mkdtempSync(join(tmpdir(), 'taxi-sw-nogit-'));
         const originalSwGitSha = process.env.SW_GIT_SHA;
         const originalGithubSha = process.env.GITHUB_SHA;
@@ -40,8 +39,13 @@ describe('service worker build versioning', () => {
         delete process.env.GITHUB_SHA;
 
         try {
-            expect(SW_FALLBACK_GIT_SHA).toBe('local');
-            expect(readGitShortSha(directory)).toBe(SW_FALLBACK_GIT_SHA);
+            const first = readGitShortSha(directory);
+            const second = readGitShortSha(directory);
+
+            expect(first).toMatch(/^[0-9a-f]+$/);
+            expect(second).toMatch(/^[0-9a-f]+$/);
+            expect(first).not.toBe('local');
+            expect(first).not.toBe(second);
         } finally {
             if (originalSwGitSha === undefined) {
                 delete process.env.SW_GIT_SHA;
