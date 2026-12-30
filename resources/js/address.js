@@ -26,6 +26,7 @@ export const GEOCODER_ERROR_MESSAGE = 'Unable to find the address. Please try ag
 export const GEOLOCATION_MANUAL_MESSAGE =
     'Location is unavailable. Enter the pickup address manually.';
 export const ORDER_SUBMIT_ERROR_MESSAGE = 'Unable to create the order. Please try again.';
+export const ORDER_CONFLICT_MESSAGE = 'You already have an active order.';
 export const SELECT_ON_MAP_MESSAGE = 'Select a point on the map.';
 
 function isObject(value) {
@@ -422,6 +423,58 @@ function setInputValue(element, value) {
     if (element.value !== next) {
         element.value = next;
     }
+}
+
+function redirectAfterSubmit(url, options, win) {
+    if (typeof url !== 'string' || url.trim() === '') {
+        return false;
+    }
+
+    const location = hasOwn(options, 'location')
+        ? options.location
+        : win?.location ?? globalThis.location ?? null;
+
+    if (!location) {
+        return false;
+    }
+
+    if (typeof location.assign === 'function') {
+        try {
+            location.assign(url);
+
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    try {
+        location.href = url;
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function errorMessageFromPayload(payload) {
+    if (typeof payload?.message === 'string' && payload.message.trim() !== '') {
+        return payload.message;
+    }
+
+    if (payload?.errors && typeof payload.errors === 'object') {
+        for (const value of Object.values(payload.errors)) {
+            if (Array.isArray(value) && typeof value[0] === 'string' && value[0].trim() !== '') {
+                return value[0];
+            }
+
+            if (typeof value === 'string' && value.trim() !== '') {
+                return value;
+            }
+        }
+    }
+
+    return '';
 }
 
 function resolveFieldElements(form, field) {
@@ -1309,9 +1362,18 @@ export function createAddressController(form, options = {}) {
                 : status >= 200 && status < 300;
 
             if (!ok) {
-                const message = payload?.message || ORDER_SUBMIT_ERROR_MESSAGE;
+                const message = errorMessageFromPayload(payload)
+                    || (status === 409 ? ORDER_CONFLICT_MESSAGE : ORDER_SUBMIT_ERROR_MESSAGE);
 
                 showError(message);
+
+                if (status === 409) {
+                    setAttribute(form, 'data-address-conflict', 'true');
+
+                    if (ui.submit && 'disabled' in ui.submit) {
+                        ui.submit.disabled = true;
+                    }
+                }
 
                 return { ok: false, status, result: validation.result, errors: [message], payload };
             }
@@ -1328,6 +1390,21 @@ export function createAddressController(form, options = {}) {
             } catch {
                 // Event dispatch is best-effort.
             }
+
+            const redirectUrl = firstNonEmptyValue(
+                submitOptions.redirectUrl,
+                options.redirectUrl,
+                readAttribute(form, 'data-address-redirect-url'),
+                readAttribute(form, 'data-address-success-url'),
+            );
+            const redirectOptions = submitOptions.location !== undefined || options.location !== undefined
+                ? {
+                    ...options,
+                    ...(submitOptions.location !== undefined ? { location: submitOptions.location } : {}),
+                }
+                : options;
+
+            redirectAfterSubmit(redirectUrl, redirectOptions, win);
 
             return { ok: true, status, result: validation.result, errors: [], payload, submitted: true };
         } finally {
