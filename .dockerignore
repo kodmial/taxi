@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+vendor
+public/build
+storage
+bootstrap/cache/*.php
+database/*.sqlite*
+coverage
+.env
+.env.*
+tests
+phpunit.xml
