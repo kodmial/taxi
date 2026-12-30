@@ -67,10 +67,7 @@
                         data-order-state="empty"
                         data-order-id=""
                     >
-                        <div class="flex items-center justify-between gap-3">
-                            <h3 class="text-sm font-semibold">{{ __('Current order') }}</h3>
-                            <span class="rounded-full bg-taxi-surface px-2.5 py-1 text-xs font-medium text-taxi-muted">{{ __('No active order yet.') }}</span>
-                        </div>
+                        <h3 class="text-sm font-semibold">{{ __('Current order') }}</h3>
                         <p class="mt-2 text-sm text-taxi-muted" data-order-empty>{{ __('No active order yet.') }}</p>
 
                         <dl class="mt-3 space-y-2 text-sm" data-order-details hidden>

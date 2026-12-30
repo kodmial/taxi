@@ -207,12 +207,24 @@ function startFixtureServer(fixtures, publicDir, appUrl) {
                 return;
             }
 
+            const fileContent = readFileSync(filePath);
+
             response.writeHead(200, {
                 'Content-Type': MIME_TYPES[extname(filePath).toLowerCase()] ?? 'application/octet-stream',
                 'Cache-Control': 'no-store',
             });
-            response.end(readFileSync(filePath));
+            response.end(fileContent);
         } catch (error) {
+            // Never call writeHead() again once headers are on the wire; doing so throws
+            // ERR_HTTP_HEADERS_SENT and crashes the check process.
+            if (response.headersSent) {
+                if (!response.writableEnded) {
+                    response.end();
+                }
+
+                return;
+            }
+
             response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
             response.end(String(error?.message ?? error));
         }
@@ -252,6 +264,16 @@ function buildMeasureExpression(fixture, viewport) {
             return element.tagName.toLowerCase() + id + className + (dataKey ? '[' + dataKey.name + ']' : '');
         }
 
+        function clippedByAncestorHorizontally(element) {
+            for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+                const ancestorStyle = window.getComputedStyle(ancestor);
+                if (/^(hidden|clip|auto|scroll)$/.test(ancestorStyle.overflowX || '')) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         if (body) {
             for (const element of body.querySelectorAll('*')) {
                 const style = window.getComputedStyle(element);
@@ -263,6 +285,13 @@ function buildMeasureExpression(fixture, viewport) {
                     continue;
                 }
                 if (rect.right > viewportWidth + 1 || rect.left < -1) {
+                    // Ancestors that clip horizontally (overflow: hidden/clip/auto/scroll)
+                    // contain the element, so it cannot cause document-level scrolling.
+                    // Map panes, off-canvas UI, and scroll containers are expected here;
+                    // real overflow is still caught by document/body scrollWidth.
+                    if (clippedByAncestorHorizontally(element)) {
+                        continue;
+                    }
                     overflowingElements.push({
                         selector: selectorOf(element),
                         left: Math.round(rect.left * 100) / 100,
@@ -533,11 +562,14 @@ export async function runMobileUiCheck(options = {}) {
 
         return summary;
     } finally {
-        if (browser) {
-            await browser.close();
+        try {
+            if (browser) {
+                await browser.close();
+            }
+        } finally {
+            server.closeAllConnections?.();
+            await new Promise((resolveServer) => server.close(resolveServer));
         }
-        server.closeAllConnections?.();
-        await new Promise((resolveServer) => server.close(resolveServer));
     }
 }
 

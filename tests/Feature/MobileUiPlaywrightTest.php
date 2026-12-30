@@ -42,7 +42,14 @@ class MobileUiPlaywrightTest extends TestCase
         $playwrightPackage = base_path('node_modules/playwright/package.json');
 
         if (! is_file($manifestPath) || ! is_file($scriptPath) || ! is_file($playwrightPackage)) {
-            $this->markTestSkipped('Built Vite assets, Playwright, and the mobile UI check script are required.');
+            $message = 'Built Vite assets, Playwright, and the mobile UI check script are required.';
+
+            // Never let CI report green while none of the mobile UI checks actually run.
+            if (filter_var(getenv('CI'), FILTER_VALIDATE_BOOLEAN)) {
+                $this->fail($message);
+            }
+
+            $this->markTestSkipped($message);
         }
 
         $manifest = json_decode((string) file_get_contents($manifestPath), true);
@@ -153,7 +160,7 @@ class MobileUiPlaywrightTest extends TestCase
             '/driver',
             (string) $driverHomeActive->getContent(),
             $cssFile,
-            ['[data-route-navigation-button]', '[data-order-arrive-form] button[type="submit"]', '[data-order-cancel-button]', '[data-order-status]', '[data-map-status]'],
+            ['[data-route-navigation-button]', '[data-order-arrive-form] button[type="submit"]', '[data-order-cancel-button]', '[data-order-status]', '[data-driver-profile-link]', '[data-map-status]'],
             ['[data-route-navigation-button]', '[data-order-arrive-form] button[type="submit"]', '[data-order-cancel-button]'],
             ['[data-taxi-map]'],
         );
@@ -181,7 +188,7 @@ class MobileUiPlaywrightTest extends TestCase
                 '/driver/orders/active',
                 $content,
                 $cssFile,
-                array_merge($ctas, ['[data-order-status]', '[data-map-status]']),
+                array_merge($ctas, ['[data-order-status]', '[data-driver-profile-link]', '[data-map-status]']),
                 $ctas,
                 ['[data-taxi-map]'],
             );

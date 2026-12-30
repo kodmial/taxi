@@ -231,6 +231,15 @@
                 <p class="text-sm text-taxi-danger" data-order-arrive-error role="alert" hidden></p>
                 <p class="text-sm text-taxi-danger" data-order-start-error role="alert" hidden></p>
                 <p class="text-sm text-taxi-danger" data-order-complete-error role="alert" hidden></p>
+
+                <x-button
+                    as="a"
+                    href="{{ route('driver.profile.show') }}"
+                    variant="secondary"
+                    size="lg"
+                    class="w-full"
+                    data-driver-profile-link
+                >{{ __('Vehicle profile') }}</x-button>
             </div>
         </section>
     </div>
