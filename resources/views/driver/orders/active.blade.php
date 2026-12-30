@@ -17,6 +17,7 @@
     }
 
     $status = $order->status->value;
+    $isAccepted = $order->status === \App\Enums\OrderStatus::Accepted;
 @endphp
 
 <x-layouts.app :title="__('Active order')" role="driver">
@@ -77,6 +78,25 @@
                 </div>
             </dl>
 
+            @if ($isAccepted)
+                <form
+                    method="POST"
+                    action="{{ route('driver.orders.arrive', $order) }}"
+                    class="mt-4"
+                    data-order-arrive-form
+                    data-order-id="{{ $order->id }}"
+                    data-error-403="{{ __('You cannot update this order.') }}"
+                    data-error-409="{{ __('Order status has already changed. Reload the page.') }}"
+                    data-error-419="{{ __('Session expired. Reload the page and try again.') }}"
+                    data-generic-error="{{ __('Could not mark arrival.') }}"
+                    data-network-error="{{ __('Network error. Please try again.') }}"
+                >
+                    @csrf
+                    <x-button type="submit" class="w-full">{{ __('I have arrived') }}</x-button>
+                </form>
+            @endif
+
+            <p class="mt-3 text-sm text-taxi-danger" data-order-arrive-error role="alert" hidden></p>
             <p class="mt-3 text-sm text-taxi-danger" data-order-error role="alert" hidden></p>
         </x-card>
 

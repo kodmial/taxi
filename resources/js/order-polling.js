@@ -340,6 +340,7 @@ export function renderOrderPanel(root, order) {
 
     setHidden(root, '[data-order-empty]', activeOrder !== null);
     setHidden(root, '[data-order-details]', activeOrder === null);
+    setHidden(root, '[data-order-arrive-form]', activeOrder === null || status !== 'accepted');
     setAttribute(root, '[data-order-panel]', 'data-order-state', activeOrder ? 'active' : 'empty');
 
     if (activeOrder && activeOrder.id !== undefined && activeOrder.id !== null) {

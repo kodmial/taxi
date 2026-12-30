@@ -10,6 +10,7 @@ use App\Http\Controllers\Driver\HomeController;
 use App\Http\Controllers\Driver\ProfileController;
 use App\Http\Controllers\DriverOnlineController;
 use App\Http\Controllers\LocationController;
+use App\Http\Controllers\OrderArrivalController;
 use App\Http\Controllers\OrderCancellationController;
 use App\Http\Controllers\OrderController;
 use Illuminate\Support\Facades\Route;
@@ -111,6 +112,8 @@ Route::middleware(['auth', 'role:driver'])->post('/api/orders/{order}/accept', [
     ->name('orders.accept');
 
 Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.')->group(function () {
+    Route::post('/orders/{order}/arrive', [OrderArrivalController::class, 'arrive'])
+        ->name('orders.arrive');
     Route::post('/orders/{order}/cancel', [OrderCancellationController::class, 'cancel'])
         ->name('orders.cancel');
     Route::post('/online', [DriverOnlineController::class, 'goOnline'])->name('online');
