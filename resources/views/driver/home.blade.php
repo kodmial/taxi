@@ -8,7 +8,7 @@
         </div>
     </x-slot:header>
 
-    <div class="space-y-4">
+    <div class="space-y-4" data-location-track>
         <x-card padding="lg">
             <h2 class="text-2xl font-bold tracking-tight">{{ __('Driver area') }}</h2>
             <p class="mt-2 text-sm text-taxi-muted">
