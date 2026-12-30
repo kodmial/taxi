@@ -72,6 +72,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->registerRateLimiter(self::AUTHENTICATED_MUTATIONS_LIMITER, self::AUTHENTICATED_MUTATIONS_PER_MINUTE);
         $this->registerRateLimiter(self::ORDER_POLLING_LIMITER, self::ORDER_POLLING_PER_MINUTE);
+        $this->registerRateLimiter('health', 60); // 60 requests per minute per IP
     }
 
     /**
