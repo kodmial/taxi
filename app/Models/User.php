@@ -13,12 +13,17 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
-#[Fillable(['name', 'email', 'password', 'role'])]
+#[Fillable(['name', 'email', 'password', 'role', 'is_online'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'is_online' => false,
+    ];
 
     public const ROLE_CLIENT = 'client';
 
@@ -97,6 +102,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_online' => 'boolean',
         ];
     }
 }
