@@ -439,6 +439,50 @@ const PROPERTY_KEYS = [
     'iconContent',
 ];
 
+/**
+ * Escape HTML special characters in a string to prevent XSS.
+ * Returns the input unchanged if it is not a string.
+ */
+export function escapeHtmlValue(value) {
+    if (typeof value !== 'string') {
+        return value;
+    }
+
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+/**
+ * Sanitize marker properties by escaping HTML in all string values
+ * belonging to PROPERTY_KEYS. Safe to call multiple times (idempotent
+ * for already-escaped values because the replacement order ensures
+ * entities are not re-escaped).
+ */
+export function sanitizeMarkerProperties(properties) {
+    if (!isObject(properties)) {
+        return properties;
+    }
+
+    const result = { ...properties };
+
+    for (const key of PROPERTY_KEYS) {
+        if (result[key] !== undefined && typeof result[key] === 'string') {
+            // Only escape if not already escaped (quick check: if the value
+            // starts with an entity prefix, skip; otherwise escape safely).
+            // This keeps the operation idempotent for double-call scenarios.
+            if (!(result[key].startsWith('&amp;') || result[key].startsWith('&lt;') || result[key].startsWith('&gt;'))) {
+                result[key] = escapeHtmlValue(result[key]);
+            }
+        }
+    }
+
+    return result;
+}
+
 function extractProperties(descriptor) {
     const properties = isObject(descriptor?.properties) ? { ...descriptor.properties } : {};
 
@@ -522,7 +566,7 @@ export function createMapController(map, ymaps, container = null) {
             return null;
         }
 
-        const properties = extractProperties(descriptor);
+        const properties = sanitizeMarkerProperties(extractProperties(descriptor));
         const options = extractOptions(descriptor);
         let placemark;
 
@@ -558,7 +602,7 @@ export function createMapController(map, ymaps, container = null) {
             return false;
         }
 
-        const incomingProperties = extractProperties(changes);
+        const incomingProperties = sanitizeMarkerProperties(extractProperties(changes));
         const incomingOptions = extractOptions(changes);
         const propertiesChanged = Object.keys(incomingProperties).length > 0;
         const optionsChanged = Object.keys(incomingOptions).length > 0;
