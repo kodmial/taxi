@@ -278,6 +278,9 @@ function createPanel(options = {}) {
     const empty = new FakeElement('p', { attributes: { 'data-order-empty': '' } });
     const details = new FakeElement('dl', { attributes: { 'data-order-details': '' }, hidden: true });
     const arriveForm = new FakeElement('form', { attributes: { 'data-order-arrive-form': '' } });
+    const startButton = new FakeElement('button', { attributes: { type: 'submit', 'data-order-start-button': '' } });
+    const startForm = new FakeElement('form', { attributes: { 'data-order-start-form': '' } });
+    startForm.appendChild(startButton);
     const cancelButton = new FakeElement('button', { attributes: { 'data-order-cancel-button': '' } });
     const cancelForm = new FakeElement('form', { attributes: { 'data-order-cancel-form': '' } });
     cancelForm.appendChild(cancelButton);
@@ -297,6 +300,7 @@ function createPanel(options = {}) {
     orderPanel.appendChild(empty);
     orderPanel.appendChild(details);
     orderPanel.appendChild(arriveForm);
+    orderPanel.appendChild(startForm);
     orderPanel.appendChild(cancelForm);
     orderPanel.appendChild(error);
     if (!options.separateMap) {
@@ -320,6 +324,8 @@ function createPanel(options = {}) {
         empty,
         details,
         arriveForm,
+        startForm,
+        startButton,
         cancelForm,
         cancelButton,
         error,
@@ -552,6 +558,8 @@ describe('order markers and panel rendering', () => {
         expect(page.empty.hidden).toBe(true);
         expect(page.details.hidden).toBe(false);
         expect(page.arriveForm.hidden).toBe(false);
+        expect(page.startForm.hidden).toBe(true);
+        expect(page.startButton.disabled).toBe(true);
         expect(page.cancelForm.hidden).toBe(false);
         expect(page.cancelButton.disabled).toBe(false);
         expect(page.orderPanel.getAttribute('data-order-state')).toBe('active');
@@ -561,18 +569,29 @@ describe('order markers and panel rendering', () => {
 
         expect(page.status.textContent).toBe('arrived');
         expect(page.arriveForm.hidden).toBe(true);
+        expect(page.startForm.hidden).toBe(false);
+        expect(page.startButton.disabled).toBe(false);
         expect(page.cancelForm.hidden).toBe(false);
         expect(page.cancelButton.disabled).toBe(false);
+
+        renderOrderPanel(page.panel, fullOrder({ status: 'in_progress' }));
+
+        expect(page.status.textContent).toBe('in_progress');
+        expect(page.startForm.hidden).toBe(true);
+        expect(page.startButton.disabled).toBe(true);
 
         for (const terminalStatus of ['completed', 'cancelled']) {
             renderOrderPanel(page.panel, fullOrder({ status: terminalStatus }));
             expect(page.cancelForm.hidden).toBe(true);
             expect(page.cancelButton.disabled).toBe(true);
+            expect(page.startForm.hidden).toBe(true);
+            expect(page.startButton.disabled).toBe(true);
         }
 
         renderOrderPanel(page.panel, fullOrder());
 
         expect(page.arriveForm.hidden).toBe(false);
+        expect(page.startForm.hidden).toBe(true);
         expect(page.cancelForm.hidden).toBe(false);
         expect(page.cancelButton.disabled).toBe(false);
 
@@ -588,6 +607,8 @@ describe('order markers and panel rendering', () => {
         expect(page.empty.hidden).toBe(false);
         expect(page.details.hidden).toBe(true);
         expect(page.arriveForm.hidden).toBe(true);
+        expect(page.startForm.hidden).toBe(true);
+        expect(page.startButton.disabled).toBe(true);
         expect(page.cancelForm.hidden).toBe(true);
         expect(page.cancelButton.disabled).toBe(true);
         expect(page.orderPanel.getAttribute('data-order-state')).toBe('empty');
