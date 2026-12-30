@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'sw_enabled' => (bool) env('PWA_SW_ENABLED', true),
+
     'client' => [
         'name' => 'Такси — Клиент',
         'short_name' => 'Такси Клиент',

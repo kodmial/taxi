@@ -38,6 +38,7 @@ RUN composer install \
 
 COPY . .
 COPY --from=assets /app/public/build ./public/build
+COPY --from=assets /app/public/sw.js ./public/sw.js
 
 RUN composer dump-autoload --no-dev --optimize --no-scripts \
     && chmod +x docker/entrypoint.sh
