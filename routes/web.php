@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\Driver\AvailableOrdersController;
 use App\Http\Controllers\Driver\ProfileController;
 use App\Http\Controllers\DriverOnlineController;
 use App\Http\Controllers\LocationController;
@@ -30,6 +31,9 @@ Route::middleware(['auth', 'role:client'])->prefix('client')->name('client.')->g
     Route::get('/', fn () => view('client.home'))->name('home');
     Route::get('/{any}', fn () => view('client.home'))->where('any', '.*');
 });
+
+Route::middleware(['auth', 'role:driver'])->get('/api/orders/available', [AvailableOrdersController::class, 'index'])
+    ->name('orders.available');
 
 Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.')->group(function () {
     Route::post('/online', [DriverOnlineController::class, 'goOnline'])->name('online');
