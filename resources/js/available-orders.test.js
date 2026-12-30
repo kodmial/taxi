@@ -30,6 +30,7 @@ import {
     DRIVER_ACTIVE_ORDER_EVENT,
     DRIVER_ONLINE_CHANGE_EVENT,
     DRIVER_ORDER_ACCEPTED_EVENT,
+    DRIVER_ORDER_ACCEPT_FAILED_EVENT,
     dispatchDriverEvent,
 } from './driver-events.js';
 import { applyOnlineState } from './driver-online.js';
@@ -1191,6 +1192,40 @@ describe('available orders accept action integration', () => {
         expect(page.controller.isRunning()).toBe(true);
         expect(page.controller.getState()).toBe('active');
         page.controller.dispose();
+    });
+
+    it('handles a rejected fallback refresh after a 409 conflict without an unhandled rejection', async () => {
+        const page = createHarness([[order(1), order(2)]]);
+        await page.scheduler.runNext();
+
+        const form = page.list.querySelector('[data-order-accept-form]');
+        const originalControllerPollNow = page.controller.pollNow;
+        const pollNowSpy = vi.spyOn(page.controller.poller, 'pollNow')
+            .mockRejectedValue(new Error('Refresh failed'));
+        const unhandled = vi.fn();
+        process.on('unhandledRejection', unhandled);
+
+        try {
+            page.controller.pollNow = undefined;
+
+            const result = await submitOrderAcceptForm(form, {
+                root: page.document,
+                fetchImpl: vi.fn().mockResolvedValue(jsonResponse(409, { message: 'Taken.' })),
+                location: { assign: vi.fn() },
+                redirect: false,
+            });
+
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(result.status).toBe(409);
+            expect(pollNowSpy).toHaveBeenCalledTimes(1);
+            expect(unhandled).not.toHaveBeenCalled();
+        } finally {
+            process.off('unhandledRejection', unhandled);
+            page.controller.pollNow = originalControllerPollNow;
+            pollNowSpy.mockRestore();
+            page.controller.dispose();
+        }
     });
 
     it('shows clear 403 and 422 messages and refreshes the list without duplicates', async () => {

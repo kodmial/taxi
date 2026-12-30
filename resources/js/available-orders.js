@@ -1393,7 +1393,13 @@ export function initAvailableOrdersPolling(root = typeof globalThis.document !==
             return;
         }
 
-        void poller.pollNow();
+        try {
+            Promise.resolve(poller.pollNow()).catch(() => {
+                // The poller handles its own error state.
+            });
+        } catch {
+            // The poller handles its own error state.
+        }
     };
 
     const detachEvents = () => {
