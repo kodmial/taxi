@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\DriverProfile;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -62,5 +63,22 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'role' => User::ROLE_DRIVER,
         ]);
+    }
+
+    /**
+     * Attach a complete vehicle profile to the created driver.
+     *
+     * Drivers need a filled-in vehicle profile before they can go online or
+     * accept an order, so tests exercising those flows use this state.
+     */
+    public function withVehicleProfile(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            if ($user->driverProfile()->exists()) {
+                return;
+            }
+
+            DriverProfile::factory()->create(['user_id' => $user->getKey()]);
+        });
     }
 }

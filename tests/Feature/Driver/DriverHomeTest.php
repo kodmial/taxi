@@ -127,7 +127,7 @@ class DriverHomeTest extends TestCase
 
     public function test_online_toggle_persists_across_requests_and_reloads(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => false]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
 
         $this->actingAs($driver)
             ->get('/driver')

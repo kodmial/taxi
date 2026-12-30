@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\OrderStatus;
+use App\Exceptions\IncompleteDriverProfileException;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -15,6 +16,8 @@ class DriverOnlineController extends Controller
 {
     /**
      * Put the authenticated driver online.
+     *
+     * Requires a complete vehicle profile; going offline never does.
      */
     public function goOnline(Request $request): Response
     {
@@ -44,6 +47,10 @@ class DriverOnlineController extends Controller
                 ->whereKey($driver->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if ($online && ! $lockedDriver->hasCompleteDriverProfile()) {
+                throw IncompleteDriverProfileException::forOnline();
+            }
 
             if ((bool) $lockedDriver->is_online === $online) {
                 return true;

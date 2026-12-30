@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\OrderStatus;
 use App\Exceptions\ActiveOrderExistsException;
+use App\Exceptions\IncompleteDriverProfileException;
 use App\Exceptions\OrderAcceptanceConflictException;
 use App\Models\Order;
 use App\Models\User;
@@ -16,10 +17,11 @@ class OrderAcceptanceService
     /**
      * Atomically accept an order for the given driver.
      *
-     * The driver must be online and free of active orders, and the order must
-     * still be new and unassigned. The state checks, driver assignment, and
-     * status transition happen in one transaction and are retried on database
-     * contention so only one concurrent acceptance can win.
+     * The driver must be online, free of active orders, and must have a
+     * complete vehicle profile, and the order must still be new and
+     * unassigned. The state checks, driver assignment, and status transition
+     * happen in one transaction and are retried on database contention so only
+     * one concurrent acceptance can win.
      */
     public function accept(Order $order, User $driver): Order
     {
@@ -46,6 +48,10 @@ class OrderAcceptanceService
 
             if (Order::query()->activeForDriver($lockedDriver->getKey())->exists()) {
                 throw ActiveOrderExistsException::forDriver($lockedDriver->getKey());
+            }
+
+            if (! $lockedDriver->hasCompleteDriverProfile()) {
+                throw IncompleteDriverProfileException::forAcceptance();
             }
 
             try {

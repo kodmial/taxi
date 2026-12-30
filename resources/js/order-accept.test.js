@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DRIVER_PROFILE_ERROR_CODE, DRIVER_PROFILE_PATH } from './driver-online.js';
 import {
     ORDER_ACCEPT_ENDPOINT_PREFIX,
     ORDER_ACCEPT_MESSAGES,
     acceptHeaders,
     acceptOrder,
     initOrderAcceptForms,
+    isProfileRequiredAcceptError,
     orderAcceptUrl,
     refreshCsrfToken,
     showAcceptError,
@@ -20,6 +22,8 @@ class FakeElement {
         this.action = options.action || '';
         this.listeners = new Map();
         this.elements = options.elements || [];
+        this.children = [];
+        this.ownerDocument = options.ownerDocument || fakeDocument;
     }
 
     getAttribute(name) {
@@ -28,6 +32,11 @@ class FakeElement {
 
     setAttribute(name, value) {
         this.attributes.set(name, String(value));
+    }
+
+    appendChild(child) {
+        this.children.push(child);
+        return child;
     }
 
     addEventListener(type, listener) {
@@ -51,6 +60,18 @@ class FakeElement {
         return event;
     }
 }
+
+const fakeDocument = {
+    createTextNode(text) {
+        return { nodeType: 3, textContent: String(text) };
+    },
+    createElement(tagName) {
+        const element = new FakeElement({ tagName: String(tagName).toLowerCase() });
+        element.ownerDocument = fakeDocument;
+
+        return element;
+    },
+};
 
 function matchesSelector(element, selector) {
     if (selector === 'meta[name="csrf-token"]') {
@@ -329,6 +350,7 @@ describe('order acceptance form handling', () => {
             redirect: false,
         });
         expect(error.textContent).toBe('Order already taken.');
+        expect(profileLinkOf(error)).toBeNull();
 
         await submitOrderAcceptForm(form, {
             root,
@@ -616,5 +638,126 @@ describe('accept order acceptance criteria', () => {
         expect(panelError.hidden).toBe(true);
         expect(orderPanel.getAttribute('data-order-state')).toBe('empty');
         expect(orderPanel.getAttribute('data-order-id')).toBe('');
+    });
+});
+
+function profileConflict(payload = {}) {
+    return jsonResponse(409, {
+        message: 'Your vehicle profile is incomplete. Fill in the car model, color, and number before accepting an order.',
+        code: DRIVER_PROFILE_ERROR_CODE,
+        ...payload,
+    });
+}
+
+function profileLinkOf(element) {
+    return (element.children || []).find((child) => child.tagName === 'a') || null;
+}
+
+describe('accept order vehicle profile requirement', () => {
+    it('shows the profile-required 409 message with an explicit profile link', async () => {
+        const { root, form, error } = createPage();
+        const panelError = new FakeElement({
+            attributes: { 'data-available-orders-accept-error': '' },
+            hidden: true,
+        });
+        root.elements.push(panelError);
+        const location = { assign: vi.fn() };
+
+        const result = await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(profileConflict()),
+            location,
+            redirect: false,
+        });
+
+        expect(result.status).toBe(409);
+        expect(result.ok).toBe(false);
+        expect(error.hidden).toBe(false);
+        expect(error.getAttribute('role')).toBe('alert');
+        expect(error.textContent).toBe(
+            'Your vehicle profile is incomplete. Fill in the car model, color, and number before accepting an order.',
+        );
+
+        const link = profileLinkOf(error);
+        expect(link).not.toBeNull();
+        expect(link.getAttribute('href')).toBe(DRIVER_PROFILE_PATH);
+        expect(link.getAttribute('data-driver-profile-cta')).toBe('');
+
+        expect(panelError.hidden).toBe(false);
+        expect(panelError.textContent).toBe(error.textContent);
+        expect(profileLinkOf(panelError)).not.toBeNull();
+
+        expect(location.assign).not.toHaveBeenCalled();
+        expect(isProfileRequiredAcceptError(result)).toBe(true);
+    });
+
+    it('falls back to the profile message when the 409 body has no message', async () => {
+        const { root, form, error } = createPage();
+
+        await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(409, { code: DRIVER_PROFILE_ERROR_CODE })),
+            redirect: false,
+        });
+
+        expect(error.textContent).toBe(ORDER_ACCEPT_MESSAGES.profile);
+        expect(profileLinkOf(error)).not.toBeNull();
+    });
+
+    it('takes the profile link href from the existing driver profile link', async () => {
+        const { root, form, error } = createPage();
+        root.elements.push(new FakeElement({
+            tagName: 'a',
+            attributes: { 'data-driver-profile-link': '', href: '/driver/profile?from=accept' },
+        }));
+
+        await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(profileConflict()),
+            redirect: false,
+        });
+
+        expect(profileLinkOf(error).getAttribute('href')).toBe('/driver/profile?from=accept');
+    });
+
+    it('keeps other accept errors free of profile links', async () => {
+        const { root, form, error } = createPage();
+
+        await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(409, { message: 'Taken by another driver.' })),
+            redirect: false,
+        });
+        expect(error.textContent).toBe('Taken by another driver.');
+        expect(profileLinkOf(error)).toBeNull();
+
+        await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(403, null)),
+            redirect: false,
+        });
+        expect(error.textContent).toBe('No access to accept this order.');
+        expect(profileLinkOf(error)).toBeNull();
+
+        await submitOrderAcceptForm(form, {
+            root,
+            fetchImpl: vi.fn().mockRejectedValue(new Error('offline')),
+            redirect: false,
+        });
+        expect(error.textContent).toBe('Network down.');
+        expect(profileLinkOf(error)).toBeNull();
+
+        expect(isProfileRequiredAcceptError({ status: 409, payload: { message: 'Taken.' } })).toBe(false);
+        expect(isProfileRequiredAcceptError({ status: 500, payload: { code: DRIVER_PROFILE_ERROR_CODE } })).toBe(false);
+        expect(isProfileRequiredAcceptError({ status: 409, payload: null })).toBe(false);
+        expect(isProfileRequiredAcceptError(null)).toBe(false);
+    });
+
+    it('shows the profile link safely when DOM APIs are unavailable', () => {
+        expect(() => showAcceptError(null, 'message')).not.toThrow();
+        expect(() => showAcceptError({}, 'message')).not.toThrow();
+        expect(() => showAcceptError({ querySelectorAll: () => [{ setAttribute() {} }] }, 'message', null, {
+            profileUrl: DRIVER_PROFILE_PATH,
+        })).not.toThrow();
     });
 });

@@ -1,5 +1,12 @@
 import { redirectToActiveOrder } from './driver-home.js';
-import { readCsrfToken, redirectToLogin, refreshCsrfToken } from './driver-online.js';
+import {
+    DRIVER_PROFILE_ERROR_CODE,
+    appendProfileLink,
+    readCsrfToken,
+    redirectToLogin,
+    refreshCsrfToken,
+    resolveDriverProfileUrl,
+} from './driver-online.js';
 import {
     DRIVER_ORDER_ACCEPTED_EVENT,
     DRIVER_ORDER_ACCEPT_FAILED_EVENT,
@@ -19,7 +26,15 @@ export const ORDER_ACCEPT_MESSAGES = {
     422: 'The order request is invalid. Reload the page and try again.',
     generic: 'Could not accept order.',
     network: 'Network error. Please try again.',
+    profile: 'Your vehicle profile is incomplete. Fill in the car model, color, and number before accepting an order.',
 };
+
+/**
+ * Determine whether a failed accept result is the profile-required conflict.
+ */
+export function isProfileRequiredAcceptError(result) {
+    return result?.status === 409 && result?.payload?.code === DRIVER_PROFILE_ERROR_CODE;
+}
 
 const inFlightForms = new WeakSet();
 const initializedAcceptForms = new WeakSet();
@@ -216,7 +231,7 @@ export function acceptHeaders(token) {
     return headers;
 }
 
-function applyAcceptError(container, text) {
+function applyAcceptError(container, text, options = {}) {
     if (!container || typeof container.querySelectorAll !== 'function') {
         return false;
     }
@@ -240,24 +255,28 @@ function applyAcceptError(container, text) {
         if (typeof element.setAttribute === 'function') {
             element.setAttribute('role', 'alert');
         }
+
+        if (text !== '' && options.profileUrl) {
+            appendProfileLink(element, options.profileUrl);
+        }
     });
 
     return true;
 }
 
-export function showAcceptError(root, message, fallbackRoot = null) {
+export function showAcceptError(root, message, fallbackRoot = null, options = {}) {
     const text = typeof message === 'string' ? message : '';
 
-    if (applyAcceptError(root, text)) {
+    if (applyAcceptError(root, text, options)) {
         return;
     }
 
     if (fallbackRoot && fallbackRoot !== root) {
-        applyAcceptError(fallbackRoot, text);
+        applyAcceptError(fallbackRoot, text, options);
     }
 }
 
-export function showAcceptPanelError(root, message) {
+export function showAcceptPanelError(root, message, options = {}) {
     const text = typeof message === 'string' ? message : '';
 
     collectElements(root, [
@@ -273,6 +292,10 @@ export function showAcceptPanelError(root, message) {
 
         if (typeof element.setAttribute === 'function') {
             element.setAttribute('role', 'alert');
+        }
+
+        if (text !== '' && options.profileUrl) {
+            appendProfileLink(element, options.profileUrl);
         }
     });
 }
@@ -531,7 +554,17 @@ function resolveFormError(form, status, result) {
         return fallback;
     }
 
-    return messageFromPayload(result.payload) || fallback;
+    const payloadMessage = messageFromPayload(result.payload);
+
+    if (payloadMessage) {
+        return payloadMessage;
+    }
+
+    if (isProfileRequiredAcceptError(result)) {
+        return ORDER_ACCEPT_MESSAGES.profile;
+    }
+
+    return fallback;
 }
 
 export async function submitOrderAcceptForm(form, options = {}) {
@@ -562,9 +595,12 @@ export async function submitOrderAcceptForm(form, options = {}) {
             }
 
             const message = resolveFormError(form, result.status, result);
+            const errorOptions = isProfileRequiredAcceptError(result)
+                ? { profileUrl: resolveDriverProfileUrl(root) }
+                : {};
 
-            showAcceptError(form, message, root);
-            showAcceptPanelError(root, message);
+            showAcceptError(form, message, root, errorOptions);
+            showAcceptPanelError(root, message, errorOptions);
 
             const detail = {
                 orderId: options.orderId ?? form?.getAttribute?.('data-order-id') ?? null,
