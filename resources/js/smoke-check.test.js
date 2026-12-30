@@ -40,7 +40,7 @@ function fetchFor(overrides = {}) {
 
     return (url, init) => {
         expect(init.headers['User-Agent']).toContain('Mobile');
-        expect(init.headers['X-Pinggy-No-Screen']).toBe('true');
+        expect(init.headers['X-Pinggy-No-Screen']).toBeUndefined();
 
         const key = new URL(url).pathname;
 

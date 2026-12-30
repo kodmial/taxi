@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+    DRIVER_PROFILE_ERROR_CODE,
+    DRIVER_PROFILE_PATH,
+    DRIVER_PROFILE_REQUIRED_MESSAGE,
     applyOnlineState,
     initDriverOnlineForms,
+    isProfileRequiredError,
     readCsrfToken,
     redirectToLogin,
+    resolveDriverProfileUrl,
     showOnlineError,
     submitDriverOnlineForm,
 } from './driver-online.js';
@@ -18,6 +23,7 @@ class FakeElement {
         this.disabled = false;
         this.listeners = new Map();
         this.children = options.children || [];
+        this.ownerDocument = options.ownerDocument || fakeDocument;
     }
 
     getAttribute(name) {
@@ -26,6 +32,11 @@ class FakeElement {
 
     setAttribute(name, value) {
         this.attributes.set(name, String(value));
+    }
+
+    appendChild(child) {
+        this.children.push(child);
+        return child;
     }
 
     addEventListener(type, listener) {
@@ -53,6 +64,18 @@ class FakeElement {
         return event;
     }
 }
+
+const fakeDocument = {
+    createTextNode(text) {
+        return { nodeType: 3, textContent: String(text) };
+    },
+    createElement(tagName) {
+        const element = new FakeElement({ tagName: String(tagName).toLowerCase() });
+        element.ownerDocument = fakeDocument;
+
+        return element;
+    },
+};
 
 function matchesSelector(element, selector) {
     if (selector === 'meta[name="csrf-token"]') {
@@ -255,6 +278,7 @@ describe('driver online csrf and fetch contract', () => {
         expect(page.errorElement.getAttribute('role')).toBe('alert');
         expect(page.errorElement.hidden).toBe(false);
         expect(page.errorElement.textContent).toBe('Driver has an active order.');
+        expect(profileLinkOf(page.errorElement)).toBeNull();
         expect(page.stateElement.getAttribute('data-driver-online-state')).toBe('online');
 
         const networkForm = page.offlineForm;
@@ -315,5 +339,179 @@ describe('driver online csrf and fetch contract', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(fetchImpl).toHaveBeenCalledTimes(1);
         expect(page.stateElement.getAttribute('data-driver-online-state')).toBe('online');
+    });
+});
+
+function profileConflict(payload = {}) {
+    return {
+        ok: false,
+        status: 409,
+        json: vi.fn().mockResolvedValue({
+            message: 'Your vehicle profile is incomplete. Fill in the car model, color, and number before going online.',
+            code: DRIVER_PROFILE_ERROR_CODE,
+            ...payload,
+        }),
+    };
+}
+
+function profileLinkOf(element) {
+    return (element.children || []).find((child) => child.tagName === 'a') || null;
+}
+
+describe('driver online vehicle profile requirement', () => {
+    it('shows the profile-required 409 message with an explicit profile link', async () => {
+        const page = createPage({ state: 'offline' });
+        const location = { assign: vi.fn() };
+        const fetchImpl = vi.fn().mockResolvedValue(profileConflict());
+
+        const result = await submitDriverOnlineForm(page.onlineForm, {
+            root: page.root,
+            fetchImpl,
+            body: 'form-body',
+            location,
+        });
+
+        expect(result).toEqual({
+            ok: false,
+            status: 409,
+            payload: {
+                message: 'Your vehicle profile is incomplete. Fill in the car model, color, and number before going online.',
+                code: DRIVER_PROFILE_ERROR_CODE,
+            },
+        });
+        expect(page.errorElement.hidden).toBe(false);
+        expect(page.errorElement.getAttribute('role')).toBe('alert');
+        expect(page.errorElement.textContent).toBe(
+            'Your vehicle profile is incomplete. Fill in the car model, color, and number before going online.',
+        );
+
+        const link = profileLinkOf(page.errorElement);
+        expect(link).not.toBeNull();
+        expect(link.getAttribute('href')).toBe(DRIVER_PROFILE_PATH);
+        expect(link.getAttribute('data-driver-profile-cta')).toBe('');
+        expect(link.textContent).toBe('Open vehicle profile');
+
+        expect(page.stateElement.getAttribute('data-driver-online-state')).toBe('offline');
+        expect(page.onlineForm.hidden).toBe(false);
+        expect(page.offlineForm.hidden).toBe(true);
+        expect(location.assign).not.toHaveBeenCalled();
+    });
+
+    it('takes the profile link href from the existing driver profile link', async () => {
+        const page = createPage({ state: 'offline' });
+        page.root.elements.push(new FakeElement({
+            tagName: 'a',
+            attributes: { 'data-driver-profile-link': '', href: '/driver/profile?from=online' },
+        }));
+        const fetchImpl = vi.fn().mockResolvedValue(profileConflict());
+
+        await submitDriverOnlineForm(page.onlineForm, {
+            root: page.root,
+            fetchImpl,
+            body: 'form-body',
+            location: { assign: vi.fn() },
+        });
+
+        expect(profileLinkOf(page.errorElement).getAttribute('href')).toBe('/driver/profile?from=online');
+    });
+
+    it('falls back to the default profile message when the 409 body has no message', async () => {
+        const page = createPage({ state: 'offline' });
+        const fetchImpl = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 409,
+            json: vi.fn().mockResolvedValue({ code: DRIVER_PROFILE_ERROR_CODE }),
+        });
+
+        const result = await submitDriverOnlineForm(page.onlineForm, {
+            root: page.root,
+            fetchImpl,
+            body: 'form-body',
+            location: { assign: vi.fn() },
+        });
+
+        expect(result.payload).toEqual({ code: DRIVER_PROFILE_ERROR_CODE });
+        expect(page.errorElement.textContent).toBe(DRIVER_PROFILE_REQUIRED_MESSAGE);
+        expect(profileLinkOf(page.errorElement)).not.toBeNull();
+    });
+
+    it('keeps regular conflicts, network errors, and successful states link-free', async () => {
+        const page = createPage({ state: 'online' });
+
+        const conflict = await submitDriverOnlineForm(page.offlineForm, {
+            root: page.root,
+            fetchImpl: vi.fn().mockResolvedValue({
+                ok: false,
+                status: 409,
+                json: vi.fn().mockResolvedValue({ message: 'Driver has an active order.' }),
+            }),
+            body: 'form-body',
+            location: { assign: vi.fn() },
+        });
+
+        expect(conflict.status).toBe(409);
+        expect(page.errorElement.textContent).toBe('Driver has an active order.');
+        expect(profileLinkOf(page.errorElement)).toBeNull();
+
+        const network = await submitDriverOnlineForm(page.offlineForm, {
+            root: page.root,
+            fetchImpl: vi.fn().mockRejectedValue(new Error('offline')),
+            body: 'form-body',
+            location: { assign: vi.fn() },
+        });
+
+        expect(network).toEqual({ ok: false, status: 0, payload: null });
+        expect(page.errorElement.textContent).toBe('Offline network error.');
+        expect(profileLinkOf(page.errorElement)).toBeNull();
+
+        const cleared = await submitDriverOnlineForm(page.offlineForm, {
+            root: page.root,
+            fetchImpl: vi.fn().mockResolvedValue({
+                ok: true,
+                status: 200,
+                json: vi.fn().mockResolvedValue({ is_online: false }),
+            }),
+            body: 'form-body',
+            location: { assign: vi.fn() },
+        });
+
+        expect(cleared.ok).toBe(true);
+        expect(page.errorElement.hidden).toBe(true);
+        expect(page.errorElement.textContent).toBe('');
+    });
+
+    it('resolves the profile url and recognizes the profile error code', () => {
+        expect(resolveDriverProfileUrl(new FakeRoot([]))).toBe(DRIVER_PROFILE_PATH);
+        expect(resolveDriverProfileUrl(null)).toBe(DRIVER_PROFILE_PATH);
+        expect(resolveDriverProfileUrl(undefined)).toBe(DRIVER_PROFILE_PATH);
+
+        const emptyHref = new FakeElement({
+            tagName: 'a',
+            attributes: { 'data-driver-profile-link': '', href: '#' },
+        });
+        expect(resolveDriverProfileUrl(new FakeRoot([emptyHref]))).toBe(DRIVER_PROFILE_PATH);
+
+        const link = new FakeElement({
+            tagName: 'a',
+            attributes: { 'data-driver-profile-link': '', href: '/driver/profile' },
+        });
+        expect(resolveDriverProfileUrl(new FakeRoot([link]))).toBe('/driver/profile');
+
+        expect(isProfileRequiredError(409, { code: DRIVER_PROFILE_ERROR_CODE })).toBe(true);
+        expect(isProfileRequiredError(409, { message: 'Conflict' })).toBe(false);
+        expect(isProfileRequiredError(500, { code: DRIVER_PROFILE_ERROR_CODE })).toBe(false);
+        expect(isProfileRequiredError(409, null)).toBe(false);
+    });
+
+    it('renders profile errors safely when DOM APIs are unavailable', () => {
+        expect(() => showOnlineError(null, 'message')).not.toThrow();
+        expect(() => showOnlineError(new FakeRoot([]), 'message', { profileUrl: DRIVER_PROFILE_PATH })).not.toThrow();
+
+        const bareRoot = {
+            querySelector: () => ({ setAttribute() {} }),
+        };
+
+        expect(() => showOnlineError(bareRoot, 'message', { profileUrl: DRIVER_PROFILE_PATH })).not.toThrow();
+        expect(() => showOnlineError(bareRoot, '')).not.toThrow();
     });
 });

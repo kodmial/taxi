@@ -53,8 +53,8 @@ class OrderAcceptanceConcurrencyTest extends TestCase
     public function test_two_concurrent_acceptances_yield_one_success_and_one_conflict(): void
     {
         $client = User::factory()->client()->create();
-        $holderDriver = User::factory()->driver()->create(['is_online' => true]);
-        $contenderDriver = User::factory()->driver()->create(['is_online' => true]);
+        $holderDriver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => true]);
+        $contenderDriver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => true]);
 
         $order = Order::factory()
             ->newOrder()
@@ -112,7 +112,7 @@ class OrderAcceptanceConcurrencyTest extends TestCase
 
     public function test_two_concurrent_acceptances_by_the_same_driver_resolve_to_one_success_and_one_conflict(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => true]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => true]);
         $firstClient = User::factory()->client()->create();
         $secondClient = User::factory()->client()->create();
 
