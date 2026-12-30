@@ -18,6 +18,26 @@ Route::get('/', function () {
     return view('welcome');
 });
 
+Route::get('/sw.js', function () {
+    $path = public_path('sw.js');
+    abort_unless(is_file($path), 404);
+
+    return response()->make((string) file_get_contents($path), 200, [
+        'Content-Type' => 'application/javascript',
+        'Cache-Control' => 'no-cache, no-store, must-revalidate',
+    ]);
+});
+
+Route::get('/offline.html', function () {
+    $path = public_path('offline.html');
+    abort_unless(is_file($path), 404);
+
+    return response()->make((string) file_get_contents($path), 200, [
+        'Content-Type' => 'text/html; charset=UTF-8',
+        'Cache-Control' => 'no-cache',
+    ]);
+});
+
 Route::get('/manifest-{role}.webmanifest', function (string $role) {
     abort_unless(in_array($role, ['client', 'driver'], true), 404);
 

@@ -26,7 +26,8 @@
     $hasFlashMessages = collect($flashMessages)->contains(fn ($message) => filled($message));
     $hasValidationErrors = ($errors ?? null) instanceof \Illuminate\Support\ViewErrorBag && $errors->any();
 
-    $pwaConfig = in_array($resolvedRole, ['client', 'driver'], true)
+    $isPwaPage = in_array($resolvedRole, ['client', 'driver'], true);
+    $pwaConfig = $isPwaPage
         ? config("pwa.{$resolvedRole}")
         : null;
     $pwaManifest = is_array($pwaConfig) ? ($pwaConfig['manifest'] ?? null) : null;
@@ -34,6 +35,7 @@
         file_exists(public_path(ltrim($pwaManifest, '/')))
         || file_exists(resource_path('pwa/'.basename($pwaManifest)))
     );
+    $pwaSwEnabled = (bool) config('pwa.sw_enabled', true);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
@@ -46,6 +48,10 @@
     <meta name="format-detection" content="telephone=no">
 
     <title>{{ $pageTitle }}</title>
+
+    @if ($isPwaPage)
+        <meta name="pwa-sw-enabled" content="{{ $pwaSwEnabled ? '1' : '0' }}">
+    @endif
 
     @if ($hasPwaHead)
         <link rel="manifest" href="{{ $pwaManifest }}">
