@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class DriverOnlineTest extends TestCase
@@ -18,6 +19,17 @@ class DriverOnlineTest extends TestCase
         parent::setUp();
 
         $this->withoutVite();
+    }
+
+    /**
+     * Send an empty JSON object body, which is the valid "no payload" contract.
+     */
+    private function postEmptyJson(string $uri): TestResponse
+    {
+        return $this->call('POST', $uri, [], [], [], [
+            'HTTP_ACCEPT' => 'application/json',
+            'CONTENT_TYPE' => 'application/json',
+        ], '{}');
     }
 
     public function test_users_table_has_boolean_is_online_column_with_false_default(): void
@@ -49,14 +61,14 @@ class DriverOnlineTest extends TestCase
         $driver = User::factory()->driver()->create(['is_online' => false]);
 
         $this->actingAs($driver)
-            ->postJson('/driver/online')
+            ->postEmptyJson('/driver/online')
             ->assertOk()
             ->assertExactJson(['is_online' => true]);
 
         $this->assertTrue($driver->fresh()->is_online);
 
         $this->actingAs($driver)
-            ->postJson('/driver/offline')
+            ->postEmptyJson('/driver/offline')
             ->assertOk()
             ->assertExactJson(['is_online' => false]);
 
@@ -85,27 +97,27 @@ class DriverOnlineTest extends TestCase
         $driver = User::factory()->driver()->create(['is_online' => false]);
 
         $this->actingAs($driver)
-            ->postJson('/driver/offline')
+            ->postEmptyJson('/driver/offline')
             ->assertOk()
             ->assertExactJson(['is_online' => false]);
 
         $this->actingAs($driver)
-            ->postJson('/driver/online')
+            ->postEmptyJson('/driver/online')
             ->assertOk()
             ->assertExactJson(['is_online' => true]);
 
         $this->actingAs($driver)
-            ->postJson('/driver/online')
+            ->postEmptyJson('/driver/online')
             ->assertOk()
             ->assertExactJson(['is_online' => true]);
 
         $this->actingAs($driver)
-            ->postJson('/driver/offline')
+            ->postEmptyJson('/driver/offline')
             ->assertOk()
             ->assertExactJson(['is_online' => false]);
 
         $this->actingAs($driver)
-            ->postJson('/driver/offline')
+            ->postEmptyJson('/driver/offline')
             ->assertOk()
             ->assertExactJson(['is_online' => false]);
 
@@ -145,7 +157,7 @@ class DriverOnlineTest extends TestCase
         $driver = User::factory()->driver()->create();
 
         $this->actingAs($driver)
-            ->postJson('/driver/online')
+            ->postEmptyJson('/driver/online')
             ->assertOk()
             ->assertExactJson(['is_online' => true]);
 
@@ -169,10 +181,10 @@ class DriverOnlineTest extends TestCase
             ->assertStatus(302)
             ->assertRedirect('/login');
 
-        $this->postJson('/driver/online')
+        $this->postEmptyJson('/driver/online')
             ->assertStatus(401)
             ->assertJson(['message' => 'Unauthenticated.']);
-        $this->postJson('/driver/offline')
+        $this->postEmptyJson('/driver/offline')
             ->assertStatus(401)
             ->assertJson(['message' => 'Unauthenticated.']);
 
@@ -184,11 +196,11 @@ class DriverOnlineTest extends TestCase
         $client = User::factory()->client()->create(['is_online' => false]);
 
         $this->actingAs($client)
-            ->postJson('/driver/online')
+            ->postEmptyJson('/driver/online')
             ->assertForbidden()
             ->assertJsonStructure(['message']);
         $this->actingAs($client)
-            ->postJson('/driver/offline')
+            ->postEmptyJson('/driver/offline')
             ->assertForbidden()
             ->assertJsonStructure(['message']);
         $this->actingAs($client)
@@ -208,7 +220,7 @@ class DriverOnlineTest extends TestCase
         $driver = User::factory()->driver()->create(['is_online' => false]);
 
         $this->actingAs($driver)
-            ->postJson('/driver/online', [])
+            ->postEmptyJson('/driver/online')
             ->assertStatus(419);
         $this->assertFalse($driver->fresh()->is_online);
 
@@ -220,7 +232,7 @@ class DriverOnlineTest extends TestCase
         $this->actingAs($driver)
             ->withSession(['_token' => 'json-csrf-token'])
             ->withHeader('X-CSRF-TOKEN', 'json-csrf-token')
-            ->postJson('/driver/online', [])
+            ->postEmptyJson('/driver/online')
             ->assertOk()
             ->assertExactJson(['is_online' => true]);
 
@@ -255,6 +267,14 @@ class DriverOnlineTest extends TestCase
 
         $this->actingAs($driver)
             ->call('POST', '/driver/online', [], [], [], [
+                'HTTP_ACCEPT' => 'application/json',
+                'CONTENT_TYPE' => 'application/json',
+            ], '[]')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('payload');
+
+        $this->actingAs($driver)
+            ->call('POST', '/driver/online', [], [], [], [
                 'CONTENT_TYPE' => 'application/json',
             ], '{invalid json')
             ->assertStatus(422);
@@ -274,7 +294,7 @@ class DriverOnlineTest extends TestCase
             ->create();
 
         $this->actingAs($driver)
-            ->postJson('/driver/online')
+            ->postEmptyJson('/driver/online')
             ->assertStatus(409)
             ->assertJson(['message' => 'Driver cannot change online status while an order is active.']);
 
@@ -287,7 +307,7 @@ class DriverOnlineTest extends TestCase
         $driver->forceFill(['is_online' => true])->save();
 
         $this->actingAs($driver)
-            ->postJson('/driver/offline')
+            ->postEmptyJson('/driver/offline')
             ->assertStatus(409)
             ->assertJson(['message' => 'Driver cannot change online status while an order is active.']);
 
@@ -310,14 +330,14 @@ class DriverOnlineTest extends TestCase
             ->create();
 
         $this->actingAs($driver)
-            ->postJson('/driver/offline')
+            ->postEmptyJson('/driver/offline')
             ->assertOk()
             ->assertExactJson(['is_online' => false]);
 
         $driver->forceFill(['is_online' => true])->save();
 
         $this->actingAs($driver)
-            ->postJson('/driver/online')
+            ->postEmptyJson('/driver/online')
             ->assertOk()
             ->assertExactJson(['is_online' => true]);
 
@@ -343,7 +363,7 @@ class DriverOnlineTest extends TestCase
         }
 
         $this->actingAs($driver)
-            ->postJson('/driver/offline')
+            ->postEmptyJson('/driver/offline')
             ->assertOk()
             ->assertExactJson(['is_online' => false]);
 

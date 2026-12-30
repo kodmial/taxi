@@ -98,10 +98,6 @@ class DriverOnlineController extends Controller
             $this->invalidPayload($request, __('The request payload must be valid JSON.'));
         }
 
-        if ($decoded === []) {
-            return;
-        }
-
         if (! $decoded instanceof stdClass) {
             $this->invalidPayload($request, __('The request payload must be a JSON object.'));
         }
