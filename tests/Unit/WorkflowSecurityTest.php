@@ -184,7 +184,8 @@ class WorkflowSecurityTest extends TestCase
 
     private function read(string $path): string
     {
-        $contents = file_get_contents($this->root.'/'.$path);
+        $fullPath = str_starts_with($path, '/') ? $path : $this->root.'/'.$path;
+        $contents = file_get_contents($fullPath);
         $this->assertIsString($contents);
 
         return $contents;
