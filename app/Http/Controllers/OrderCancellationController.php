@@ -79,7 +79,7 @@ class OrderCancellationController extends Controller
      */
     private function invalidPayload(Request $request, string $message): never
     {
-        if ($request->expectsJson() || $request->isJson()) {
+        if ($request->expectsJson()) {
             throw ValidationException::withMessages([
                 'payload' => [$message],
             ]);
