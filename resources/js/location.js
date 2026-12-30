@@ -1,6 +1,7 @@
 import {
     getLastPosition,
     startGeolocationWatch,
+    stopGeolocationWatch,
     subscribeGeolocationError,
     subscribePosition,
 } from './geo.js';
@@ -350,6 +351,25 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
         applyPositionToMaps(cachedPosition);
     }
 
+    const win = getEventWindow(options);
+    const onMapInitialized = () => {
+        const position = getLastPosition();
+
+        if (position) {
+            applyPositionToMaps(position);
+        }
+    };
+
+    let mapReadyTarget = null;
+    if (win && typeof win.addEventListener === 'function') {
+        mapReadyTarget = win;
+        try {
+            win.addEventListener('taxi:map:initialized', onMapInitialized);
+        } catch {
+            mapReadyTarget = null;
+        }
+    }
+
     if (!geolocation || typeof geolocation.watchPosition !== 'function') {
         setError(GEOLOCATION_UNAVAILABLE_MESSAGE);
         return null;
@@ -441,29 +461,11 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
         setError(geolocationErrorMessage(error));
     });
 
-    const win = getEventWindow(options);
-    const onMapInitialized = () => {
-        const position = getLastPosition();
-
-        if (position) {
-            applyPositionToMaps(position);
-        }
-    };
-
-    let mapReadyTarget = null;
-    if (win && typeof win.addEventListener === 'function') {
-        mapReadyTarget = win;
-        try {
-            win.addEventListener('taxi:map:initialized', onMapInitialized);
-        } catch {
-            mapReadyTarget = null;
-        }
-    }
-
     const cleanup = () => {
         disposed = true;
         unsubscribePosition();
         unsubscribeError();
+        stopGeolocationWatch();
 
         if (timer !== null) {
             clearTimeout(timer);

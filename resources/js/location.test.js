@@ -437,7 +437,7 @@ describe('location tracking integration', () => {
     it('keeps the marker and retries on the next position after failed PUT responses and network errors', async () => {
         const { LOCATION_MARKER_ID, initLocationTracking } = await loadLocation();
         const controller = createMapController();
-        const { page, geo } = setup({ maps: [controller] });
+        const { page, geo, win } = setup({ maps: [controller] });
         const fetch = vi.fn()
             .mockResolvedValueOnce(response(401, { message: 'Unauthenticated.' }))
             .mockResolvedValueOnce(response(419, { message: 'CSRF token mismatch.' }))
@@ -479,6 +479,8 @@ describe('location tracking integration', () => {
         geo.emitPosition(55.7, 37.7);
         await flushPromises();
         expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.7, 37.7]);
+
+        win.dispatchEvent({ type: 'pagehide' });
     });
 
     it('shows a geolocation error, keeps the map usable and hides the error after a position arrives', async () => {
