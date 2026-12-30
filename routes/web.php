@@ -27,6 +27,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/orders/active', [OrderController::class, 'active'])->name('orders.active');
 });
 
+Route::middleware(['auth', 'role:client'])->post('/api/orders', [OrderController::class, 'store'])
+    ->name('orders.store');
+
 Route::middleware(['auth', 'role:client'])->prefix('client')->name('client.')->group(function () {
     Route::get('/', fn () => view('client.home'))->name('home');
     Route::get('/{any}', fn () => view('client.home'))->where('any', '.*');

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\OrderStatus;
+use App\Http\Requests\StoreOrderRequest;
 use App\Models\Order;
 use App\Models\User;
 use App\Models\UserLocation;
@@ -25,6 +26,32 @@ class OrderController extends Controller
         OrderStatus::Arrived->value,
         OrderStatus::InProgress->value,
     ];
+
+    /**
+     * Create a new order for the authenticated client.
+     */
+    public function store(StoreOrderRequest $request): JsonResponse
+    {
+        /** @var User $client */
+        $client = $request->user();
+        $validated = $request->validated();
+
+        $order = Order::query()->create([
+            'client_id' => $client->getKey(),
+            'driver_id' => null,
+            'pickup_address' => $validated['pickup_address'],
+            'pickup_lat' => (float) $validated['pickup_lat'],
+            'pickup_lng' => (float) $validated['pickup_lng'],
+            'destination_address' => $validated['destination_address'],
+            'destination_lat' => (float) $validated['destination_lat'],
+            'destination_lng' => (float) $validated['destination_lng'],
+            'status' => OrderStatus::New,
+        ]);
+
+        $order->load(['driver.driverProfile', 'driver.location', 'client.location']);
+
+        return response()->json($this->orderPayload($order, $client), 201);
+    }
 
     /**
      * Return the authenticated user's active order, if any.
