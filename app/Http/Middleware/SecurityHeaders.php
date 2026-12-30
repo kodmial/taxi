@@ -39,10 +39,10 @@ class SecurityHeaders
             }
         }
 
-        $scriptSources = "script-src 'self' https://api-maps.yandex.ru";
-        $styleSources = "style-src 'self'";
-        $imageSources = "img-src 'self'";
-        $fontSources = "font-src 'self'";
+        $scriptSources = "script-src 'self' https://api-maps.yandex.ru https://yastatic.net";
+        $styleSources = "style-src 'self' 'unsafe-inline' https://yastatic.net";
+        $imageSources = "img-src 'self' data: blob: https://*.maps.yandex.net https://*.yandex.ru https://yastatic.net";
+        $fontSources = "font-src 'self' https://yastatic.net";
         if ($assetOrigin !== '') {
             $scriptSources .= ' '.$assetOrigin;
             $styleSources .= ' '.$assetOrigin;
@@ -59,7 +59,7 @@ class SecurityHeaders
             $scriptSources,
             $styleSources,
             $imageSources,
-            "connect-src 'self' https://api-maps.yandex.ru",
+            "connect-src 'self' https://api-maps.yandex.ru https://*.maps.yandex.net https://*.yandex.ru https://yastatic.net",
             $fontSources,
         ];
         $response->headers->set('Content-Security-Policy', implode('; ', $csp));
