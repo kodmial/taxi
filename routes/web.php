@@ -2,9 +2,10 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
-use App\Http\Controllers\DriverOnlineController;
 use App\Http\Controllers\Driver\ProfileController;
+use App\Http\Controllers\DriverOnlineController;
 use App\Http\Controllers\LocationController;
+use App\Http\Controllers\OrderController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -22,6 +23,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
     Route::put('/api/location', [LocationController::class, 'update'])->name('location.update');
+    Route::get('/api/orders/active', [OrderController::class, 'active'])->name('orders.active');
 });
 
 Route::middleware(['auth', 'role:client'])->prefix('client')->name('client.')->group(function () {
