@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Throwable;
 
 #[Fillable([
     'client_id',
@@ -85,7 +86,56 @@ class Order extends Model
             return $save();
         }
 
-        return $this->getConnection()->transaction($save);
+        $connection = $this->getConnection();
+        $state = [
+            'attributes' => $this->getAttributes(),
+            'original' => $this->original,
+            'changes' => $this->changes,
+            'classCastCache' => $this->classCastCache,
+            'attributeCastCache' => $this->attributeCastCache,
+            'previous' => $this->previous,
+            'exists' => $this->exists,
+            'wasRecentlyCreated' => $this->wasRecentlyCreated,
+        ];
+
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $connection->transaction($save);
+            } catch (Throwable $exception) {
+                if (! $this->isSqliteBusyException($exception) || $attempt >= 10) {
+                    throw $exception;
+                }
+
+                $this->setRawAttributes($state['attributes'], false);
+                $this->original = $state['original'];
+                $this->changes = $state['changes'];
+                $this->classCastCache = $state['classCastCache'];
+                $this->attributeCastCache = $state['attributeCastCache'];
+                $this->previous = $state['previous'];
+                $this->exists = $state['exists'];
+                $this->wasRecentlyCreated = $state['wasRecentlyCreated'];
+
+                usleep($attempt * 100_000);
+            }
+        }
+    }
+
+    /**
+     * Determine whether the exception is a retryable SQLite lock contention error.
+     */
+    private function isSqliteBusyException(Throwable $exception): bool
+    {
+        if ($this->getConnection()->getDriverName() !== 'sqlite') {
+            return false;
+        }
+
+        $message = strtolower($exception->getMessage());
+
+        return str_contains($message, 'database is locked')
+            || str_contains($message, 'database table is locked')
+            || str_contains($message, 'database file is locked')
+            || str_contains($message, 'database schema is locked')
+            || str_contains($message, 'sqlite_busy');
     }
 
     /**
