@@ -681,6 +681,7 @@ export function createRouteNavigationController(element, options = {}) {
     let pendingNavigation = false;
     let destroyed = false;
     let activeNavigation = null;
+    let activeNavigationTarget = null;
 
     function currentStatus() {
         if (orderData && orderData.status !== undefined && orderData.status !== null) {
@@ -731,6 +732,20 @@ export function createRouteNavigationController(element, options = {}) {
 
     function currentTarget() {
         return resolveRouteTarget(currentStatus(), currentSource());
+    }
+
+    function navigationTargetKey(target) {
+        if (!target) {
+            return '';
+        }
+
+        return [
+            target.status,
+            target.target,
+            target.latitude,
+            target.longitude,
+            target.address,
+        ].join('|');
     }
 
     function refreshFromShared() {
@@ -960,6 +975,7 @@ export function createRouteNavigationController(element, options = {}) {
             },
         });
         activeNavigation = chain;
+        activeNavigationTarget = navigationTargetKey(target);
 
         return chain;
     }
@@ -977,6 +993,8 @@ export function createRouteNavigationController(element, options = {}) {
             if (activeNavigation && typeof activeNavigation.cancel === 'function') {
                 activeNavigation.cancel('unavailable');
             }
+            activeNavigation = null;
+            activeNavigationTarget = null;
             element.hidden = true;
             writeAttribute(element, 'data-route-navigation-state', 'unavailable');
             setDisabled(button, true);
@@ -995,6 +1013,8 @@ export function createRouteNavigationController(element, options = {}) {
             if (activeNavigation && typeof activeNavigation.cancel === 'function') {
                 activeNavigation.cancel('invalid-target');
             }
+            activeNavigation = null;
+            activeNavigationTarget = null;
             targetElements.forEach((node) => {
                 node.textContent = '';
             });
@@ -1007,6 +1027,16 @@ export function createRouteNavigationController(element, options = {}) {
         targetElements.forEach((node) => {
             node.textContent = target.address;
         });
+
+        const targetKey = navigationTargetKey(target);
+
+        if (activeNavigation && activeNavigationTarget !== targetKey) {
+            if (typeof activeNavigation.cancel === 'function') {
+                activeNavigation.cancel('target-changed');
+            }
+            activeNavigation = null;
+            activeNavigationTarget = null;
+        }
 
         const position = freshDriverPosition();
 
@@ -1046,8 +1076,9 @@ export function createRouteNavigationController(element, options = {}) {
         const normalized = normalizePosition(candidate, nowMs);
 
         if (!normalized) {
-            if (!freshDriverPosition()) {
-                handleGeolocationError();
+            if (!freshDriverPosition() && isRouteNavigationAvailable(currentStatus())) {
+                requestFreshPosition();
+                render();
             }
             return false;
         }
@@ -1069,12 +1100,21 @@ export function createRouteNavigationController(element, options = {}) {
             return;
         }
 
+        watching = false;
+
         if (freshDriverPosition()) {
             return;
         }
 
-        watching = false;
-        markGeolocationFailure();
+        if (error && Number(error.code) === 1) {
+            markGeolocationFailure();
+            return;
+        }
+
+        geolocationFailed = false;
+        pendingNavigation = false;
+        setDisabled(button, false);
+        setError(errorElement, NAVIGATION_ERROR_MESSAGE);
     }
 
     function onButtonClick(event) {
