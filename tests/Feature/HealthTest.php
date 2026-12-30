@@ -3,13 +3,30 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Cache\RateLimiting\Limit;
 use Tests\TestCase;
 
 class HealthTest extends TestCase
 {
+    /**
+     * IP used by Laravel test requests and therefore by the health limiter.
+     */
+    private const TEST_IP = '127.0.0.1';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        RateLimiter::clear(self::TEST_IP);
+    }
+
+    protected function tearDown(): void
+    {
+        RateLimiter::clear(self::TEST_IP);
+
+        parent::tearDown();
+    }
+
     public function test_health_returns_ok_when_all_checks_pass(): void
     {
         $response = $this->get('/health');
@@ -147,12 +164,6 @@ class HealthTest extends TestCase
 
     public function test_health_is_throttled_returns_429_with_retry_after(): void
     {
-        // Isolate the health rate limiter to avoid order-dependent failures
-        // from state persisting across tests (or when this test runs before other /health tests).
-        RateLimiter::for('health', function (Request $request) {
-            return Limit::perMinute(60)->by($request->ip());
-        });
-
         // Send 61 requests to trigger throttling (60 per minute limit + 1)
         for ($i = 0; $i < 61; $i++) {
             $this->get('/health');
