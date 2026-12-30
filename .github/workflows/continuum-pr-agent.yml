@@ -15,7 +15,7 @@ on:
       continuum_ref:
         description: Continuum revision used by delegated retries
         required: false
-        default: main
+        default: c4af69ece31817ffe0a4f29fc104b0087daa6afb
         type: string
       target_child_id:
         description: Opaque verified child id for delegated PR-Agent execution
@@ -62,10 +62,11 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       (vars.CONTINUUM_REVIEW_PROVIDER || 'none') == 'pr-agent'
-    uses: kodmial/continuum/.github/workflows/continuum-pr-agent.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-pr-agent.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       pr_number: "${{ inputs.pr_number }}"
       target_child_id: "${{ inputs.target_child_id }}"
       expected_head_sha: "${{ inputs.expected_head_sha }}"

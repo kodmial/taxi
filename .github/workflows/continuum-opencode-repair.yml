@@ -90,10 +90,11 @@ jobs:
          inputs.ci_repair_workflows || vars.CONTINUUM_CI_REPAIR_WORKFLOWS || 'CI',
          github.event.workflow_run.name
        ))
-    uses: kodmial/continuum/.github/workflows/continuum-opencode-repair.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-opencode-repair.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       # Bare passthroughs: an empty value is what lets the engine fall through
       # to its `vars.` fallback, so pinning any of these here would override
       # the consumer's own repository variable on every installed caller.

@@ -41,10 +41,11 @@ jobs:
     if: >-
       (vars.CONTINUUM_REVIEW_PROVIDER || 'none') == 'pr-agent' &&
       (vars.CONTINUUM_ROLE != 'child' || github.event_name == 'workflow_dispatch')
-    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-recovery.yml@main
+    uses: kodmial/continuum/.github/workflows/continuum-pr-agent-recovery.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
+    # Pinned Continuum callers read repository secrets (TAP_PAT and provider keys) without declaring workflow_call.secrets; explicit secret passing is rejected by GitHub Actions, so inherit is required.
     secrets: inherit
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       # Bare passthrough: schedule, pull_request_target, and workflow_run
       # carry no dispatch inputs, so those runs pass empty here and the
       # reusable falls through to vars.CONTINUUM_PR_AGENT_TARGET_CHILD_ID

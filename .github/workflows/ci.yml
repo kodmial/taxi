@@ -7,16 +7,18 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: write
   contents: read
-  pull-requests: read
-  statuses: write
 
 jobs:
   call:
-    uses: kodmial/continuum/.github/workflows/continuum-validation.yml@main
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+      statuses: write
+    uses: kodmial/continuum/.github/workflows/continuum-validation.yml@c4af69ece31817ffe0a4f29fc104b0087daa6afb # Continuum 2026-12-04
     with:
-      continuum_ref: main
+      continuum_ref: c4af69ece31817ffe0a4f29fc104b0087daa6afb
       auto_detect: 'false'
       php_version: '8.4'
       node_version: '20'
