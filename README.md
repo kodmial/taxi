@@ -115,6 +115,8 @@ npm test
 npm run test:coverage
 ```
 
+**Temporary CI workflow token constraint:** repository automation's token cannot push changes to `.github/workflows/**` (it lacks GitHub's `workflow` scope), so feature PRs must not edit workflow files. As a temporary workaround, wire new checks through existing commands in `package.json` (`postinstall`, `build`, `test:coverage`) so the current CI workflow runs them without workflow edits; guard expensive setup (for example, install Playwright Chromium only when `CI` is set) and prefer a dedicated E2E script invoked from a CI-visible npm script without coupling coverage results to slow or flaky browser runs. Remove this workaround once the token scope is corrected.
+
 CI runs two independent coverage gates and requires at least 80% line coverage for each:
 
 - PHP: `php artisan test --coverage --min=80 --coverage-clover=coverage/php/clover.xml --coverage-html=coverage/php/html`.
