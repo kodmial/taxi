@@ -7,6 +7,7 @@ ENV SW_GIT_SHA=${SW_GIT_SHA}
 
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY scripts ./scripts
 RUN npm ci
 COPY . .
 RUN npm run build

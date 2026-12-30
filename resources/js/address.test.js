@@ -914,6 +914,41 @@ describe('address form DOM events and map discovery', () => {
         geo.stopGeolocationWatch();
     });
 
+    it('resolves and disables a submit button associated with the form by id', async () => {
+        const { address, geo } = await load();
+        const harness = createHarness({
+            controllerOptions: {
+                fetch: vi.fn().mockResolvedValue({
+                    ok: false,
+                    status: 409,
+                    json: async () => ({ message: 'Already active.' }),
+                }),
+            },
+        });
+        harness.form.setAttribute('id', 'client-order-form');
+        harness.form.selectors.delete('[data-address-submit]');
+        harness.form.selectors.delete('button[type="submit"]');
+        const externalSubmit = new FakeElement('button', {
+            'data-address-submit': '',
+            form: 'client-order-form',
+            type: 'submit',
+        });
+        harness.doc.querySelectorAll = (selector) => (selector === '[data-address-submit], button[type="submit"]'
+            ? [externalSubmit]
+            : []);
+
+        const controller = address.createAddressForm(harness.form, harness.options);
+        controller.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        controller.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+
+        const conflict = await controller.submit(null);
+        expect(conflict.ok).toBe(false);
+        expect(externalSubmit.disabled).toBe(true);
+
+        controller.destroy();
+        geo.stopGeolocationWatch();
+    });
+
     it('redirects to the client active order page after successful order creation', async () => {
         const { address, geo } = await load();
         const location = { assign: vi.fn() };
