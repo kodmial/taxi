@@ -98,7 +98,7 @@ class OrderController extends Controller
             $this->invalidAcceptPayload(__('The request payload must be valid JSON.'));
         }
 
-        if (! $decoded instanceof stdClass && $decoded !== []) {
+        if (! $decoded instanceof stdClass) {
             $this->invalidAcceptPayload(__('The request payload must be a JSON object.'));
         }
     }

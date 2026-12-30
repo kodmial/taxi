@@ -47,8 +47,17 @@ class OrderAcceptanceService
                 throw ActiveOrderExistsException::forDriver($lockedDriver->getKey());
             }
 
-            $lockedOrder->driver_id = $lockedDriver->getKey();
-            $lockedOrder->save();
+            $updated = Order::query()
+                ->whereKey($lockedOrder->getKey())
+                ->whereNull('driver_id')
+                ->where('status', OrderStatus::New->value)
+                ->update(['driver_id' => $lockedDriver->getKey()]);
+
+            if ($updated === 0) {
+                throw OrderAcceptanceConflictException::unavailable();
+            }
+
+            $lockedOrder->refresh();
 
             $this->statuses->transition($lockedOrder, OrderStatus::Accepted);
 

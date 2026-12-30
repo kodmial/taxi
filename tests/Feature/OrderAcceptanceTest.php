@@ -319,13 +319,30 @@ class OrderAcceptanceTest extends TestCase
             ->assertJsonPath('status', 'accepted');
     }
 
-    public function test_empty_json_array_from_test_client_can_accept_order(): void
+    public function test_json_arrays_are_rejected_but_json_objects_can_accept_order(): void
     {
         $driver = User::factory()->driver()->create(['is_online' => true]);
         $order = Order::factory()->newOrder()->create(['driver_id' => null]);
+        $before = $this->orderRow($order);
+        $uri = "/api/orders/{$order->id}/accept";
 
         $this->actingAs($driver)
-            ->postJson("/api/orders/{$order->id}/accept", ['driver_id' => 999])
+            ->postJson($uri, [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('payload');
+
+        $this->actingAs($driver)
+            ->call('POST', $uri, [], [], [], [
+                'HTTP_ACCEPT' => 'application/json',
+                'CONTENT_TYPE' => 'application/json',
+            ], '[]')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('payload');
+
+        $this->assertSame($before, $this->orderRow($order));
+
+        $this->actingAs($driver)
+            ->postJson($uri, ['driver_id' => 999])
             ->assertOk()
             ->assertJsonPath('status', 'accepted')
             ->assertJsonPath('driver.id', $driver->id);

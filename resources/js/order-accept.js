@@ -25,14 +25,18 @@ export function acceptHeaders(token) {
     return headers;
 }
 
-export function showAcceptError(root, message) {
-    if (!root || typeof root.querySelectorAll !== 'function') {
-        return;
+function applyAcceptError(container, text) {
+    if (!container || typeof container.querySelectorAll !== 'function') {
+        return false;
     }
 
-    const text = typeof message === 'string' ? message : '';
+    const elements = container.querySelectorAll('[data-order-accept-error]');
 
-    root.querySelectorAll('[data-order-accept-error]').forEach((element) => {
+    if (!elements || elements.length === 0) {
+        return false;
+    }
+
+    elements.forEach((element) => {
         element.textContent = text;
         element.hidden = text === '';
 
@@ -40,6 +44,20 @@ export function showAcceptError(root, message) {
             element.setAttribute('role', 'alert');
         }
     });
+
+    return true;
+}
+
+export function showAcceptError(root, message, fallbackRoot = null) {
+    const text = typeof message === 'string' ? message : '';
+
+    if (applyAcceptError(root, text)) {
+        return;
+    }
+
+    if (fallbackRoot && fallbackRoot !== root) {
+        applyAcceptError(fallbackRoot, text);
+    }
 }
 
 export async function acceptOrder(orderId, options = {}) {
@@ -104,13 +122,17 @@ function resolveFormUrl(form, orderId) {
         return action;
     }
 
-    if (form && typeof form.action === 'string' && form.action.trim() !== '') {
-        return form.action;
-    }
-
     const id = form && typeof form.getAttribute === 'function'
         ? form.getAttribute('data-order-id')
         : null;
+
+    if (id !== null && String(id).trim() !== '') {
+        return orderAcceptUrl(id);
+    }
+
+    if (form && typeof form.action === 'string' && form.action.trim() !== '') {
+        return form.action;
+    }
 
     return orderAcceptUrl(id);
 }
@@ -131,14 +153,15 @@ export async function submitOrderAcceptForm(form, options = {}) {
             : fallback;
 
         showAcceptError(
-            root,
+            form,
             result.networkError ? networkFallback : (result.payload?.message || fallback),
+            root,
         );
 
         return result;
     }
 
-    showAcceptError(root, '');
+    showAcceptError(form, '', root);
 
     if (options.redirect !== false) {
         redirectToActiveOrder(options.location ?? resolveLocation());
@@ -149,6 +172,8 @@ export async function submitOrderAcceptForm(form, options = {}) {
     return result;
 }
 
+const inFlightForms = new WeakSet();
+
 export function initOrderAcceptForms(root = typeof document !== 'undefined' ? document : null, options = {}) {
     if (!root || typeof root.querySelectorAll !== 'function') {
         return;
@@ -157,7 +182,16 @@ export function initOrderAcceptForms(root = typeof document !== 'undefined' ? do
     root.querySelectorAll('[data-order-accept-form]').forEach((form) => {
         form.addEventListener('submit', (event) => {
             event.preventDefault();
-            void submitOrderAcceptForm(form, { ...options, root });
+
+            if (inFlightForms.has(form)) {
+                return;
+            }
+
+            inFlightForms.add(form);
+
+            void submitOrderAcceptForm(form, { ...options, root }).finally(() => {
+                inFlightForms.delete(form);
+            });
         });
     });
 }

@@ -34,6 +34,10 @@ class FakeElement {
         this.listeners.set(type, listeners);
     }
 
+    querySelectorAll(selector) {
+        return (this.elements || []).filter((element) => matchesSelector(element, selector));
+    }
+
     dispatchSubmit() {
         const event = {
             prevented: false,
@@ -255,7 +259,7 @@ describe('order acceptance form handling', () => {
 
     it('derives the endpoint from data-order-id and can skip redirects', async () => {
         const { root, form } = createPage();
-        form.action = '';
+        form.action = 'http://example.test/driver/orders/available';
         form.attributes.delete('action');
         const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, {}));
         const onAccepted = vi.fn();
@@ -367,5 +371,55 @@ describe('order acceptance form handling', () => {
 
         expect(() => initOrderAcceptForms(null)).not.toThrow();
         expect(() => initOrderAcceptForms({})).not.toThrow();
+    });
+
+    it('scopes error messages to the submitted form before falling back to the root', async () => {
+        const meta = new FakeElement({
+            tagName: 'meta',
+            attributes: { name: 'csrf-token', content: 'meta-csrf-token' },
+        });
+        const errorA = new FakeElement({ attributes: { 'data-order-accept-error': '' }, hidden: true });
+        const errorB = new FakeElement({ attributes: { 'data-order-accept-error': '' }, hidden: true });
+        const formA = new FakeElement({
+            attributes: { 'data-order-accept-form': '', 'data-order-id': '42' },
+            elements: [errorA],
+        });
+        const formB = new FakeElement({
+            attributes: { 'data-order-accept-form': '', 'data-order-id': '43' },
+            elements: [errorB],
+        });
+        const root = new FakeRoot([meta, errorA, errorB, formA, formB]);
+
+        await submitOrderAcceptForm(formA, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(409, { message: 'Taken.' })),
+            redirect: false,
+        });
+
+        expect(errorA.textContent).toBe('Taken.');
+        expect(errorA.hidden).toBe(false);
+        expect(errorB.textContent).toBe('');
+        expect(errorB.hidden).toBe(true);
+    });
+
+    it('ignores duplicate submits while a request is in flight', async () => {
+        const { root, form } = createPage();
+        let resolveFetch;
+        const fetchImpl = vi.fn().mockReturnValue(new Promise((resolve) => {
+            resolveFetch = resolve;
+        }));
+        const location = { assign: vi.fn() };
+
+        initOrderAcceptForms(root, { fetchImpl, location });
+
+        form.dispatchSubmit();
+        form.dispatchSubmit();
+
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+        resolveFetch(jsonResponse(200, { status: 'accepted' }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(location.assign).toHaveBeenCalledTimes(1);
     });
 });
