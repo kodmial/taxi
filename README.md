@@ -89,3 +89,31 @@ environment, not production. `APP_URL` and `ASSET_URL` are set dynamically to
 the tunnel origin, and `TRUSTED_PROXIES=127.0.0.1` lets Laravel honor the
 tunnel's forwarded protocol for the local SSH tunnel client.
 
+## Smoke test (GitHub Actions)
+
+The manual **Smoke test temporary hosting** workflow checks a running temporary
+test host from GitHub Actions with a mobile User-Agent. It does not use Render,
+a VPS, or repository secrets and requires no PWA checks; `/sw.js`, the web app
+manifest, and active service worker registration belong to PWA smoke issue #42.
+
+1. Open **Actions → Smoke test temporary hosting → Run workflow** and pass the
+   public `base_url` from the hosting run. Alternatively, pass `hosting_run_id`
+   to read the `tunnel-url` artifact or the `base_url` job output from the
+   temporary hosting workflow, or pass `step_summary` text/file containing the URL.
+2. The workflow resolves the URL and runs `node scripts/smoke-check.mjs --base-url "$BASE_URL"`.
+   The script can also be run locally against a deployed URL:
+
+   ```sh
+   node scripts/smoke-check.mjs --base-url https://your-tunnel.lhr.life
+   ```
+
+The smoke check requests `/health`, `/`, `/login`, and `/register` with a mobile
+User-Agent. It requires `/health` to return HTTP 200 with JSON `status=ok`,
+checks `/` for an HTML shell marker, extracts and downloads each Vite asset from
+`/build/assets/` with HTTP 200 and a non-empty body, verifies the login
+(email/password) and registration (role selection) fields, and checks HTML
+doctype and mobile viewport metadata. It exits non-zero on HTTP 5xx, a timeout,
+a missing shell marker, broken assets, or invalid required fields, reporting the
+URL, HTTP status, and body fragment. Successful output is also appended to
+`$GITHUB_STEP_SUMMARY` in GitHub Actions.
+
