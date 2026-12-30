@@ -37,7 +37,7 @@ class TestHostingWorkflowTest extends TestCase
 
         $this->assertMatchesRegularExpression('/^name: Temporary test hosting$/m', $workflow);
         $this->assertMatchesRegularExpression('/^on:\n  workflow_dispatch:/m', $workflow);
-        $this->assertMatchesRegularExpression('/^permissions:\n  contents: read$/m', $workflow);
+        $this->assertMatchesRegularExpression('/^permissions:\n  contents: write$/m', $workflow);
         $this->assertMatchesRegularExpression('/^jobs:\n  host:\n/m', $workflow);
         $this->assertMatchesRegularExpression('/^    runs-on: ubuntu-latest$/m', $workflow);
         $this->assertMatchesRegularExpression('/^    timeout-minutes: 350$/m', $workflow);
@@ -52,9 +52,10 @@ class TestHostingWorkflowTest extends TestCase
             'Install PHP dependencies',
             'Install Node dependencies',
             'Build frontend',
+            'Publish frontend assets to CDN branch',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
-            'Start Cloudflare quick tunnel',
+            'Start tunnel with Cloudflare quick tunnel and Pinggy fallback',
             'Start Laravel application',
             'Verify public URL',
             'Publish test hosting URL',
@@ -67,7 +68,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertSame($expectedOrder, $stepNames);
 
         $this->assertStringContainsString('        id: duration', $steps['Validate duration input']);
-        $this->assertStringContainsString('        id: tunnel', $steps['Start Cloudflare quick tunnel']);
+        $this->assertStringContainsString('        id: tunnel', $steps['Start tunnel with Cloudflare quick tunnel and Pinggy fallback']);
         $this->assertStringContainsString('if: always()', $steps['Stop tunnel and remove ephemeral database']);
         $this->assertStringNotContainsString('if: always()', $steps['Keep test hosting alive for requested duration']);
     }
@@ -98,9 +99,10 @@ class TestHostingWorkflowTest extends TestCase
             'Install PHP dependencies',
             'Install Node dependencies',
             'Build frontend',
+            'Publish frontend assets to CDN branch',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
-            'Start Cloudflare quick tunnel',
+            'Start tunnel with Cloudflare quick tunnel and Pinggy fallback',
             'Start Laravel application',
             'Verify public URL',
             'Publish test hosting URL',
@@ -137,7 +139,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('while this run is still active', $workflow);
     }
 
-    public function test_workflow_builds_and_starts_app_and_cloudflare_tunnel(): void
+    public function test_workflow_builds_and_starts_app_with_cdn_assets_and_tunnel_fallback(): void
     {
         $workflow = $this->read('.github/workflows/test-hosting.yml');
 
@@ -151,15 +153,34 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('touch "$GITHUB_WORKSPACE/database/database.sqlite"', $workflow);
         $this->assertStringContainsString('php artisan migrate --force', $workflow);
         $this->assertStringContainsString('APP_KEY=base64:$(openssl rand -base64 32)', $workflow);
+        $this->assertStringContainsString('YANDEX_MAPS_API_KEY: ${{ secrets.YANDEX_MAPS_API_KEY }}', $workflow);
+        $this->assertStringContainsString('ASSET_URL: https://cdn.jsdelivr.net/gh/${{ github.repository }}@assets-build', $workflow);
         $this->assertStringContainsString('php artisan serve --host=127.0.0.1 --port=8000', $workflow);
         $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', $workflow);
         $this->assertStringContainsString('"$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate', $workflow);
         $this->assertStringContainsString('https://[a-z0-9-]+\.trycloudflare\.com', $workflow);
         $this->assertStringContainsString('Timed out waiting for Cloudflare tunnel to publish a public URL', $workflow);
         $this->assertStringContainsString('Cloudflare tunnel exited before publishing a public URL', $workflow);
-        $this->assertStringNotContainsString('pinggy', strtolower($workflow));
+        $this->assertStringContainsString('pinggy.io', strtolower($workflow));
+        $this->assertStringContainsString('Pinggy tunnel exited before publishing a public URL', $workflow);
+        $this->assertStringContainsString('falling back to Pinggy', $workflow);
         $this->assertStringContainsString('echo "APP_URL=$url" >> "$GITHUB_ENV"', $workflow);
-        $this->assertStringContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);
+        $this->assertStringNotContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);
+    }
+
+    public function test_workflow_publishes_frontend_build_to_cdn_branch(): void
+    {
+        $workflow = $this->read('.github/workflows/test-hosting.yml');
+        $steps = $this->workflowSteps($workflow);
+        $publish = $steps['Publish frontend assets to CDN branch'];
+
+        $this->assertStringContainsString('cp -a public/build/. "$assets_dir/build/"', $publish);
+        $this->assertStringContainsString('manifest.json', $publish);
+        $this->assertStringContainsString('git checkout -q --orphan assets-build', $publish);
+        $this->assertStringContainsString('HEAD:refs/heads/assets-build', $publish);
+        $this->assertStringContainsString('x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git', $publish);
+        $this->assertStringContainsString('cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}', $workflow);
+        $this->assertStringContainsString('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', $publish);
     }
 
     public function test_workflow_verifies_public_health_and_root_before_and_during_hold(): void
@@ -172,6 +193,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('"$BASE_URL/"', $workflow);
         $this->assertStringContainsString('MOBILE_USER_AGENT', $workflow);
         $this->assertStringContainsString('-A "$MOBILE_USER_AGENT"', $workflow);
+        $this->assertStringContainsString('-H "X-Pinggy-No-Screen: true"', $workflow);
         $this->assertStringContainsString('root_status', $workflow);
         $this->assertStringContainsString('root_has_shell', $workflow);
         $this->assertStringContainsString('grep -Eq \'data-role=|id="main-content"|app-shell\'', $workflow);
@@ -183,6 +205,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('sleep 60', $workflow);
         $this->assertStringContainsString('Laravel server exited unexpectedly', $workflow);
         $this->assertStringContainsString('Cloudflare tunnel exited unexpectedly', $workflow);
+        $this->assertStringContainsString('Cloudflare quick tunnel unavailable; falling back to Pinggy', $workflow);
     }
 
     public function test_workflow_publishes_url_summary_and_artifact(): void
@@ -214,7 +237,8 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('rm -f "$GITHUB_WORKSPACE/database/database.sqlite"', $workflow);
         $this->assertStringContainsString('rm -rf .test-hosting', $workflow);
         $this->assertStringNotContainsString('render', strtolower($workflow));
-        $this->assertStringNotContainsString('secrets.', $workflow);
+        $this->assertStringNotContainsString('echo "$YANDEX_MAPS_API_KEY"', $workflow);
+        $this->assertStringNotContainsString('echo "${YANDEX_MAPS_API_KEY}"', $workflow);
     }
 
     public function test_application_supports_public_asset_url_and_trusted_local_proxy(): void
@@ -247,8 +271,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('ephemeral', $readme);
         $this->assertStringContainsString('cloudflared', $readme);
         $this->assertStringContainsString('trycloudflare.com', $readme);
-        $this->assertStringNotContainsString('pinggy.io', strtolower($readme));
-        $this->assertStringNotContainsString('X-Pinggy-No-Screen', $readme);
+        $this->assertStringContainsString('Pinggy fallback', $readme);
     }
 
     /**

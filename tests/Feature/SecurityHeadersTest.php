@@ -103,6 +103,41 @@ class SecurityHeadersTest extends TestCase
         $response->assertHeader('X-Frame-Options', 'DENY');
     }
 
+    public function test_csp_allows_configured_asset_origin(): void
+    {
+        config(['app.asset_url' => 'https://cdn.jsdelivr.net/gh/kodmial/taxi@assets-build']);
+
+        $response = $this->get('/');
+
+        $response->assertOk();
+        $response->assertHeader('Content-Security-Policy');
+        $csp = $response->headers->get('Content-Security-Policy');
+        $this->assertIsString($csp);
+
+        $this->assertStringContainsString("script-src 'self' https://api-maps.yandex.ru https://yastatic.net https://cdn.jsdelivr.net", $csp);
+        $this->assertStringContainsString("style-src 'self' 'unsafe-inline' https://yastatic.net https://cdn.jsdelivr.net", $csp);
+        $this->assertStringContainsString("img-src 'self' data: blob: https://*.maps.yandex.net https://yandex.ru https://*.yandex.ru https://yastatic.net https://cdn.jsdelivr.net", $csp);
+        $this->assertStringContainsString("font-src 'self' https://yastatic.net https://cdn.jsdelivr.net", $csp);
+    }
+
+    public function test_csp_allows_yandex_map_runtime_and_inline_styles(): void
+    {
+        $response = $this->get('/');
+
+        $response->assertOk();
+        $response->assertHeader('Content-Security-Policy');
+        $csp = $response->headers->get('Content-Security-Policy');
+        $this->assertIsString($csp);
+
+        $this->assertStringContainsString("script-src 'self' https://api-maps.yandex.ru https://yastatic.net", $csp);
+        $this->assertStringContainsString("style-src 'self' 'unsafe-inline' https://yastatic.net", $csp);
+        $this->assertStringContainsString('img-src', $csp);
+        $this->assertStringContainsString('https://*.maps.yandex.net', $csp);
+        $this->assertStringContainsString('https://*.yandex.ru', $csp);
+        $this->assertStringContainsString('https://yandex.ru', $csp);
+        $this->assertStringContainsString("connect-src 'self' https://api-maps.yandex.ru https://*.maps.yandex.net https://*.yandex.ru https://yastatic.net", $csp);
+    }
+
     public function test_csp_has_yandex_maps_domains(): void
     {
         $response = $this->get('/');
