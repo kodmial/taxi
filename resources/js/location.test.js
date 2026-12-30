@@ -119,6 +119,7 @@ function createMapController() {
         markers,
         added,
         updated,
+        centerMap: vi.fn(() => true),
         hasMarker: (id) => markers.has(id),
         getMarker: (id) => markers.get(id) || null,
         addMarker: vi.fn((id, descriptor) => {
@@ -390,6 +391,8 @@ describe('location tracking integration', () => {
             expect.objectContaining({ coords: [55.7, 37.6] }),
         );
         expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.7, 37.6]);
+        expect(controller.centerMap).toHaveBeenCalledTimes(1);
+        expect(controller.centerMap).toHaveBeenCalledWith([55.7, 37.6]);
         expect(page.error.hidden).toBe(true);
 
         await flushPromises();

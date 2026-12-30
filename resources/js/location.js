@@ -303,6 +303,7 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
     };
 
     let markerControllers = new WeakSet();
+    const centeredControllers = new WeakSet();
 
     const applyPositionToMaps = (position) => {
         if (!position) {
@@ -339,6 +340,14 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
                     }
                 } else if (typeof controller.updateMarker === 'function') {
                     controller.updateMarker(LOCATION_MARKER_ID, { coords });
+                }
+
+                if (
+                    typeof controller.centerMap === 'function'
+                    && !centeredControllers.has(controller)
+                ) {
+                    controller.centerMap(coords);
+                    centeredControllers.add(controller);
                 }
             } catch {
                 // A map failure must not prevent location updates.
