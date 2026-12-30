@@ -640,6 +640,76 @@ describe('location tracking integration', () => {
         active.win.dispatchEvent({ type: 'pagehide' });
     });
 
+    it('keeps throttled PUT updates and watchPosition running after moving from /client to /client/orders/active and restores the marker from sessionStorage', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-05-01T10:00:00.000Z'));
+        const storage = new MemoryStorage();
+        const homeWindow = new FakeWindow();
+        vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', homeWindow);
+
+        const { LOCATION_MARKER_ID, initLocationTracking } = await loadLocation();
+        const homeController = createMapController();
+        const homePage = createDocument({ token: 'csrf-token', maps: [homeController] });
+        const homeGeo = createGeolocation();
+        const homeFetch = vi.fn().mockResolvedValue(response(200, {}));
+
+        initLocationTracking(homePage.doc, {
+            geolocation: homeGeo.geolocation,
+            fetch: homeFetch,
+        });
+
+        homeGeo.emitPosition(55.7, 37.6);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(homeFetch).toHaveBeenCalledTimes(1);
+        expect(homeController.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.7, 37.6]);
+        expect(JSON.parse(storage.getItem('taxi.geo.last'))).toMatchObject({
+            latitude: 55.7,
+            longitude: 37.6,
+        });
+
+        homeWindow.dispatchEvent({ type: 'pagehide' });
+        expect(homeGeo.geolocation.clearWatch).toHaveBeenCalledWith(7);
+
+        vi.resetModules();
+        const activeModule = await import('./location.js');
+        const activeWindow = new FakeWindow();
+        vi.stubGlobal('window', activeWindow);
+        const activeController = createMapController();
+        const activePage = createDocument({ token: 'csrf-token', maps: [activeController] });
+        const activeGeo = createGeolocation();
+        const activeFetch = vi.fn().mockResolvedValue(response(200, {}));
+
+        expect(activeModule.initLocationTracking(activePage.doc, {
+            geolocation: activeGeo.geolocation,
+            fetch: activeFetch,
+        })).toBe(7);
+        expect(activeGeo.geolocation.watchPosition).toHaveBeenCalledTimes(1);
+        expect(activeController.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.7, 37.6]);
+
+        activeGeo.emitPosition(55.71, 37.61);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(activeFetch).toHaveBeenCalledTimes(1);
+        expect(activeFetch.mock.calls[0][1].body).toBe(
+            JSON.stringify({ latitude: 55.71, longitude: 37.61 }),
+        );
+        expect(activeController.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.71, 37.61]);
+
+        activeGeo.emitPosition(55.72, 37.62);
+        await vi.advanceTimersByTimeAsync(4000);
+        expect(activeFetch).toHaveBeenCalledTimes(1);
+
+        activeGeo.emitPosition(55.73, 37.63);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(activeFetch).toHaveBeenCalledTimes(2);
+        expect(activeFetch.mock.calls[1][1].body).toBe(
+            JSON.stringify({ latitude: 55.73, longitude: 37.63 }),
+        );
+        expect(activeController.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.73, 37.63]);
+
+        activeWindow.dispatchEvent({ type: 'pagehide' });
+    });
+
     it('creates an error element when the page does not provide one', async () => {
         const { GEOLOCATION_DENIED_MESSAGE, initLocationTracking } = await loadLocation();
         const controller = createMapController();
