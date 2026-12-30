@@ -71,7 +71,7 @@
         </x-card>
 
         <x-card padding="sm">
-            <x-map height="h-64" :label="__('Order map')" />
+            <x-map height="h-64" :label="__('Order map')" data-order-map />
         </x-card>
 
         <x-card padding="lg" data-order-panel data-order-state="empty" data-order-id="">

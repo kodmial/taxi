@@ -386,8 +386,10 @@ function resolveMapController(options, root, panel) {
         return options.mapElement.__taxiMapController;
     }
 
-    const mapElement = queryOne(panel, '[data-order-map], [data-taxi-map]')
-        || queryOne(root, '[data-order-map], [data-taxi-map]');
+    const mapElement = queryOne(panel, '[data-order-map]')
+        || queryOne(root, '[data-order-map]')
+        || queryOne(panel, '[data-taxi-map]')
+        || queryOne(root, '[data-taxi-map]');
 
     return mapElement?.__taxiMapController ?? null;
 }
