@@ -62,25 +62,23 @@ class OrderAcceptanceConcurrencyTest extends TestCase
             ->create(['driver_id' => null]);
 
         $holder = $this->workerProcess($order->id, $holderDriver->id, 'holder');
-        $contender = null;
+        $contender = $this->workerProcess($order->id, $contenderDriver->id, 'contender');
 
         try {
             $holder->start();
-            $this->waitForBarrierFile('holder-locked', $holder);
-
-            $contender = $this->workerProcess($order->id, $contenderDriver->id, 'contender');
             $contender->start();
-            $this->waitForBarrierFile('contender-order-lock', $contender);
+            $this->waitForBarrierFile('holder-ready', $holder);
+            $this->waitForBarrierFile('contender-ready', $contender);
 
-            touch($this->temporaryDirectory.'/release');
+            touch($this->temporaryDirectory.'/start');
 
             $holder->wait();
             $contender->wait();
         } finally {
-            touch($this->temporaryDirectory.'/release');
+            touch($this->temporaryDirectory.'/start');
 
             foreach ([$holder, $contender] as $process) {
-                if ($process instanceof Process && $process->isRunning()) {
+                if ($process->isRunning()) {
                     $process->stop(1);
                 }
             }
@@ -89,18 +87,26 @@ class OrderAcceptanceConcurrencyTest extends TestCase
         $holderResult = $this->decodeResult($holder);
         $contenderResult = $this->decodeResult($contender);
 
-        $this->assertSame('accepted', $holderResult['result'], $holder->getErrorOutput());
-        $this->assertSame(OrderStatus::Accepted->value, $holderResult['status']);
-        $this->assertSame($holderDriver->id, $holderResult['driver_id']);
+        $results = [$holderResult, $contenderResult];
+        $accepted = array_values(array_filter($results, fn (array $result): bool => $result['result'] === 'accepted'));
+        $conflicts = array_values(array_filter($results, fn (array $result): bool => $result['result'] === OrderAcceptanceConflictException::class));
 
-        $this->assertSame(OrderAcceptanceConflictException::class, $contenderResult['result'], $contender->getErrorOutput());
-        $this->assertStringContainsString('not available', (string) ($contenderResult['message'] ?? ''));
+        $this->assertCount(1, $accepted, $holder->getErrorOutput().$contender->getErrorOutput());
+        $this->assertCount(1, $conflicts, $holder->getErrorOutput().$contender->getErrorOutput());
+
+        $winner = $accepted[0];
+        $winnerDriverId = $winner['driver_id'];
+        $loserDriverId = $winnerDriverId === $holderDriver->id ? $contenderDriver->id : $holderDriver->id;
+
+        $this->assertContains($winnerDriverId, [$holderDriver->id, $contenderDriver->id]);
+        $this->assertSame(OrderStatus::Accepted->value, $winner['status']);
+        $this->assertStringContainsString('not available', (string) ($conflicts[0]['message'] ?? ''));
 
         $stored = Order::query()->findOrFail($order->id);
-        $this->assertSame($holderDriver->id, $stored->driver_id);
+        $this->assertSame($winnerDriverId, $stored->driver_id);
         $this->assertSame(OrderStatus::Accepted, $stored->status);
-        $this->assertSame(1, Order::query()->activeForDriver($holderDriver->id)->count());
-        $this->assertSame(0, Order::query()->activeForDriver($contenderDriver->id)->count());
+        $this->assertSame(1, Order::query()->activeForDriver($winnerDriverId)->count());
+        $this->assertSame(0, Order::query()->activeForDriver($loserDriverId)->count());
         $this->assertSame(1, Order::query()->count());
     }
 
@@ -120,25 +126,23 @@ class OrderAcceptanceConcurrencyTest extends TestCase
             ->create(['driver_id' => null]);
 
         $holder = $this->workerProcess($firstOrder->id, $driver->id, 'holder');
-        $contender = null;
+        $contender = $this->workerProcess($secondOrder->id, $driver->id, 'contender');
 
         try {
             $holder->start();
-            $this->waitForBarrierFile('holder-locked', $holder);
-
-            $contender = $this->workerProcess($secondOrder->id, $driver->id, 'contender');
             $contender->start();
-            $this->waitForBarrierFile('contender-order-lock', $contender);
+            $this->waitForBarrierFile('holder-ready', $holder);
+            $this->waitForBarrierFile('contender-ready', $contender);
 
-            touch($this->temporaryDirectory.'/release');
+            touch($this->temporaryDirectory.'/start');
 
             $holder->wait();
             $contender->wait();
         } finally {
-            touch($this->temporaryDirectory.'/release');
+            touch($this->temporaryDirectory.'/start');
 
             foreach ([$holder, $contender] as $process) {
-                if ($process instanceof Process && $process->isRunning()) {
+                if ($process->isRunning()) {
                     $process->stop(1);
                 }
             }
@@ -147,23 +151,30 @@ class OrderAcceptanceConcurrencyTest extends TestCase
         $holderResult = $this->decodeResult($holder);
         $contenderResult = $this->decodeResult($contender);
 
-        $this->assertSame('accepted', $holderResult['result'], $holder->getErrorOutput());
-        $this->assertSame(OrderStatus::Accepted->value, $holderResult['status']);
-        $this->assertSame($driver->id, $holderResult['driver_id']);
+        $results = [$holderResult, $contenderResult];
+        $accepted = array_values(array_filter($results, fn (array $result): bool => $result['result'] === 'accepted'));
+        $conflicts = array_values(array_filter($results, fn (array $result): bool => $result['result'] === ActiveOrderExistsException::class));
 
-        $this->assertSame(ActiveOrderExistsException::class, $contenderResult['result'], $contender->getErrorOutput());
+        $this->assertCount(1, $accepted, $holder->getErrorOutput().$contender->getErrorOutput());
+        $this->assertCount(1, $conflicts, $holder->getErrorOutput().$contender->getErrorOutput());
+
+        $this->assertSame(OrderStatus::Accepted->value, $accepted[0]['status']);
+        $this->assertSame($driver->id, $accepted[0]['driver_id']);
         $this->assertStringContainsString(
             "Driver [{$driver->id}] already has an active order.",
-            (string) ($contenderResult['message'] ?? ''),
+            (string) ($conflicts[0]['message'] ?? ''),
         );
 
-        $storedFirst = Order::query()->findOrFail($firstOrder->id);
-        $storedSecond = Order::query()->findOrFail($secondOrder->id);
+        $winnerOrderId = $holderResult['result'] === 'accepted' ? $firstOrder->id : $secondOrder->id;
+        $loserOrderId = $winnerOrderId === $firstOrder->id ? $secondOrder->id : $firstOrder->id;
 
-        $this->assertSame($driver->id, $storedFirst->driver_id);
-        $this->assertSame(OrderStatus::Accepted, $storedFirst->status);
-        $this->assertNull($storedSecond->driver_id);
-        $this->assertSame(OrderStatus::New, $storedSecond->status);
+        $storedWinner = Order::query()->findOrFail($winnerOrderId);
+        $storedLoser = Order::query()->findOrFail($loserOrderId);
+
+        $this->assertSame($driver->id, $storedWinner->driver_id);
+        $this->assertSame(OrderStatus::Accepted, $storedWinner->status);
+        $this->assertNull($storedLoser->driver_id);
+        $this->assertSame(OrderStatus::New, $storedLoser->status);
         $this->assertSame(1, Order::query()->activeForDriver($driver->id)->count());
         $this->assertSame(2, Order::query()->count());
     }

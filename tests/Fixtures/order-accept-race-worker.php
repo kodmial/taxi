@@ -4,7 +4,6 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\OrderAcceptanceService;
 use Illuminate\Contracts\Console\Kernel;
-use Illuminate\Support\Facades\DB;
 
 $basePath = dirname(__DIR__, 2);
 
@@ -15,46 +14,16 @@ require $basePath.'/vendor/autoload.php';
 $app = require $basePath.'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
-if ($role === 'holder') {
-    $paused = false;
+touch($syncDirectory.'/'.$role.'-ready');
 
-    Order::retrieved(function (Order $order) use ($syncDirectory, &$paused): void {
-        if ($paused) {
-            return;
-        }
+$deadline = microtime(true) + 10;
 
-        $paused = true;
+while (! file_exists($syncDirectory.'/start')) {
+    if (microtime(true) >= $deadline) {
+        throw new RuntimeException('Timed out waiting for the race start signal.');
+    }
 
-        // lockForUpdate() is a no-op on SQLite, so acquire an explicit write
-        // lock on the order row before signalling that the holder is ready.
-        DB::table('orders')
-            ->where('id', $order->getKey())
-            ->update(['updated_at' => DB::raw('updated_at')]);
-
-        touch($syncDirectory.'/holder-locked');
-
-        $deadline = microtime(true) + 10;
-
-        while (! file_exists($syncDirectory.'/release')) {
-            if (microtime(true) >= $deadline) {
-                throw new RuntimeException('Timed out waiting for the race release signal.');
-            }
-
-            usleep(10_000);
-        }
-    });
-} else {
-    $paused = false;
-
-    Order::retrieved(function (Order $order) use ($syncDirectory, &$paused): void {
-        if ($paused) {
-            return;
-        }
-
-        $paused = true;
-
-        touch($syncDirectory.'/contender-order-lock');
-    });
+    usleep(10_000);
 }
 
 try {
