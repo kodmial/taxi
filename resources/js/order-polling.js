@@ -19,6 +19,7 @@ export const ORDER_NETWORK_ERROR_MESSAGE = 'Connection lost. Retrying shortly.';
 export const ORDER_LOAD_ERROR_MESSAGE = 'Unable to update the order. Retrying shortly.';
 
 const TERMINAL_STATUSES = new Set(['completed', 'cancelled']);
+const ACTIVE_STATUSES = new Set(['new', 'accepted', 'arrived', 'in_progress']);
 
 function isObject(value) {
     return value !== null && typeof value === 'object';
@@ -89,6 +90,12 @@ function setAttribute(root, selector, name, value) {
         if (typeof element.setAttribute === 'function') {
             element.setAttribute(name, value);
         }
+    });
+}
+
+function setDisabled(root, selector, disabled) {
+    queryAll(root, selector).forEach((element) => {
+        element.disabled = Boolean(disabled);
     });
 }
 
@@ -341,6 +348,10 @@ export function renderOrderPanel(root, order) {
     setHidden(root, '[data-order-empty]', activeOrder !== null);
     setHidden(root, '[data-order-details]', activeOrder === null);
     setHidden(root, '[data-order-arrive-form]', activeOrder === null || status !== 'accepted');
+    const canCancel = activeOrder !== null && ACTIVE_STATUSES.has(status);
+    setHidden(root, '[data-order-cancel-form]', !canCancel);
+    setDisabled(root, '[data-order-cancel-form] button[type="submit"]', !canCancel);
+    setDisabled(root, '[data-order-cancel-button]', !canCancel);
     setAttribute(root, '[data-order-panel]', 'data-order-state', activeOrder ? 'active' : 'empty');
 
     if (activeOrder && activeOrder.id !== undefined && activeOrder.id !== null) {

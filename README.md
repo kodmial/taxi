@@ -85,6 +85,11 @@ wrong role, `404` for a missing/invalid order ID, `409` for a status conflict
 or race, `422` for a malformed payload, and `419` for a CSRF failure. Guest HTML
 navigation still redirects `302` to `/login`.
 
+The client active order page shows a mobile confirmation prompt before posting
+to `/client/orders/{order}/cancel`, then returns to `/client` on success so the
+client can create a new order. The button is only rendered for the client's own
+active orders and is hidden or disabled once the order is terminal.
+
 ## Development
 
 ```sh

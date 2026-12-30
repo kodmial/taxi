@@ -7,6 +7,7 @@ import { initLocationTracking } from './location.js';
 import { initRouteNavigation } from './navigation.js';
 import { initOrderAcceptForms } from './order-accept.js';
 import { initOrderArriveForms } from './order-arrive.js';
+import { initOrderCancelForms } from './order-cancel.js';
 import { initOrderPolling } from './order-polling.js';
 import { initServiceWorker } from './pwa.js';
 import { initMapElements } from './yandex-maps.js';
@@ -169,6 +170,7 @@ document.querySelectorAll(sheetSelector).forEach((sheet) => {
 initDriverOnlineForms(document);
 initOrderAcceptForms(document);
 initOrderArriveForms(document);
+initOrderCancelForms(document);
 initDriverProfileForms(document);
 initLocationTracking(document);
 initRouteNavigation(document);

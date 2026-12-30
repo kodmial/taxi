@@ -324,6 +324,238 @@ class ActiveOrderPageTest extends TestCase
         }
     }
 
+    public function test_active_order_page_shows_cancel_form_for_every_active_status(): void
+    {
+        $states = ['newOrder', 'accepted', 'arrived', 'inProgress'];
+
+        foreach ($states as $state) {
+            $client = User::factory()->client()->create();
+            $driver = User::factory()->driver()->create(['is_online' => true]);
+
+            $order = Order::factory()
+                ->{$state}()
+                ->for($client, 'client')
+                ->for($driver, 'driver')
+                ->create();
+
+            $response = $this->actingAs($client)->get('/client/orders/active');
+
+            $response->assertOk()
+                ->assertSee('data-order-cancel-form', false)
+                ->assertSee('action="'.route('client.orders.cancel', $order).'"', false)
+                ->assertSee('data-order-cancel-button', false)
+                ->assertSee('data-order-cancel-error', false)
+                ->assertSee('data-confirm="Cancel this order?"', false)
+                ->assertSee('name="_token"', false)
+                ->assertSee('Cancel order')
+                ->assertSee('min-h-11', false);
+
+            $html = (string) $response->getContent();
+            $this->assertMatchesRegularExpression(
+                '/<form[^>]*action="'.preg_quote(route('client.orders.cancel', $order), '/').'"[^>]*>/s',
+                $html,
+            );
+            $this->assertStringContainsString('method="POST"', $html);
+        }
+    }
+
+    public function test_cancel_button_is_hidden_for_terminal_and_foreign_orders(): void
+    {
+        $client = User::factory()->client()->create();
+        $otherClient = User::factory()->client()->create();
+        $driver = User::factory()->driver()->create();
+
+        foreach ([OrderStatus::Completed, OrderStatus::Cancelled] as $status) {
+            $order = Order::factory()
+                ->for($client, 'client')
+                ->for($driver, 'driver')
+                ->create(['status' => $status]);
+
+            $this->actingAs($client)
+                ->get('/client/orders/active')
+                ->assertStatus(302)
+                ->assertRedirect('/client');
+
+            $this->actingAs($client)
+                ->get('/client')
+                ->assertOk()
+                ->assertSee('data-client-home', false)
+                ->assertDontSee('data-order-cancel-form', false)
+                ->assertSee('data-address-form', false)
+                ->assertSee('data-address-submit', false);
+
+            $html = view('client.orders.active', ['order' => $order])->render();
+            $this->assertStringNotContainsString('data-order-cancel-form', $html);
+            $this->assertStringNotContainsString('Cancel order', $html);
+        }
+
+        $foreignOrder = Order::factory()
+            ->accepted()
+            ->for($otherClient, 'client')
+            ->for($driver, 'driver')
+            ->create();
+
+        $this->actingAs($client)
+            ->get('/client/orders/active')
+            ->assertStatus(302)
+            ->assertRedirect('/client');
+
+        $this->actingAs($client)
+            ->get('/client')
+            ->assertOk()
+            ->assertDontSee('data-order-cancel-form', false)
+            ->assertSee('data-address-form', false);
+
+        $foreignHtml = view('client.orders.active', ['order' => $foreignOrder])->render();
+        $this->assertStringNotContainsString('data-order-cancel-form', $foreignHtml);
+        $this->assertStringNotContainsString('Cancel order', $foreignHtml);
+
+        $ownDriver = User::factory()->driver()->create();
+        $ownOrder = Order::factory()
+            ->accepted()
+            ->for($client, 'client')
+            ->for($ownDriver, 'driver')
+            ->create();
+
+        $ownHtml = view('client.orders.active', ['order' => $ownOrder])->render();
+        $this->assertStringContainsString('data-order-cancel-form', $ownHtml);
+        $this->assertStringContainsString('Cancel order', $ownHtml);
+    }
+
+    public function test_client_cancels_order_from_active_page_returns_home_and_can_create_a_new_order(): void
+    {
+        $this->app['env'] = 'local';
+
+        $client = User::factory()->client()->create();
+        $driver = User::factory()->driver()->create(['is_online' => true]);
+
+        $order = Order::factory()
+            ->accepted()
+            ->for($client, 'client')
+            ->for($driver, 'driver')
+            ->create([
+                'pickup_address' => 'Original Pickup Street, 1',
+                'destination_address' => 'Original Destination Avenue, 2',
+            ]);
+
+        $token = 'pax-03-cancel-token';
+
+        $this->actingAs($client)
+            ->withSession(['_token' => $token])
+            ->get('/client/orders/active')
+            ->assertOk()
+            ->assertSee('data-order-cancel-form', false)
+            ->assertSee('action="'.route('client.orders.cancel', $order).'"', false)
+            ->assertSee('data-confirm="Cancel this order?"', false);
+
+        $this->actingAs($client)
+            ->withSession(['_token' => $token])
+            ->call(
+                'POST',
+                "/client/orders/{$order->id}/cancel",
+                [],
+                [],
+                [],
+                $this->transformHeadersToServerVars([
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'X-CSRF-TOKEN' => $token,
+                ]),
+                '{}',
+            )
+            ->assertOk()
+            ->assertJsonPath('order.id', $order->id)
+            ->assertJsonPath('order.status', 'cancelled')
+            ->assertJsonPath('status', 'cancelled');
+
+        $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
+        $this->assertSame(0, Order::query()->activeForClient($client->id)->count());
+
+        $this->actingAs($client)
+            ->withSession(['_token' => $token])
+            ->get('/client/orders/active')
+            ->assertStatus(302)
+            ->assertRedirect('/client');
+
+        $this->actingAs($client)
+            ->withSession(['_token' => $token])
+            ->get('/client')
+            ->assertOk()
+            ->assertSee('data-client-home', false)
+            ->assertSee('data-address-form', false)
+            ->assertSee('data-address-submit', false)
+            ->assertDontSee('data-order-cancel-form', false)
+            ->assertDontSee('Original Pickup Street, 1');
+
+        $created = $this->actingAs($client)
+            ->withSession(['_token' => $token])
+            ->postJson('/api/orders', [
+                'pickup_address' => 'New Pickup Street, 3',
+                'pickup_lat' => 55.7558,
+                'pickup_lng' => 37.6173,
+                'destination_address' => 'New Destination Avenue, 4',
+                'destination_lat' => 55.8001,
+                'destination_lng' => 37.7002,
+            ], [
+                'X-CSRF-TOKEN' => $token,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('status', 'new');
+
+        $newOrderId = $created->json('id');
+        $this->assertNotSame($order->id, $newOrderId);
+
+        $this->actingAs($client)
+            ->withSession(['_token' => $token])
+            ->get('/client/orders/active')
+            ->assertOk()
+            ->assertSee('data-order-id="'.$newOrderId.'"', false)
+            ->assertSee('data-order-cancel-form', false)
+            ->assertSee('New Pickup Street, 3');
+    }
+
+    public function test_failed_cancellation_leaves_order_active_and_cancel_available(): void
+    {
+        $this->app['env'] = 'local';
+
+        $client = User::factory()->client()->create();
+        $driver = User::factory()->driver()->create(['is_online' => true]);
+        $order = Order::factory()
+            ->accepted()
+            ->for($client, 'client')
+            ->for($driver, 'driver')
+            ->create();
+
+        $token = 'pax-03-error-token';
+
+        foreach ([
+            [419, []],
+            [422, ['Accept' => 'application/json', 'Content-Type' => 'application/json', 'X-CSRF-TOKEN' => $token]],
+        ] as [$status, $headers]) {
+            $uri = "/client/orders/{$order->id}/cancel";
+            $body = $status === 422 ? '{invalid json' : '{}';
+            $server = $this->transformHeadersToServerVars(array_merge([
+                'Accept' => 'application/json',
+                'Content-Type' => 'application/json',
+            ], $headers));
+
+            $response = $this->actingAs($client)
+                ->withSession(['_token' => $token])
+                ->call('POST', $uri, [], [], [], $server, $body);
+
+            $response->assertStatus($status)
+                ->assertHeader('Content-Type', 'application/json');
+            $this->assertSame(OrderStatus::Accepted, $order->fresh()->status);
+        }
+
+        $this->actingAs($client)
+            ->get('/client/orders/active')
+            ->assertOk()
+            ->assertSee('data-order-cancel-form', false)
+            ->assertSee('data-order-cancel-button', false)
+            ->assertSee('data-order-status="accepted"', false);
+    }
+
     public function test_client_active_order_page_uses_mobile_safe_layout(): void
     {
         config()->set('services.yandex_maps.key', 'client-active-order-map-key');
