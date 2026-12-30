@@ -192,35 +192,45 @@ class PwaServiceWorkerTest extends TestCase
 
     public function test_pwa_sw_enabled_environment_flag_defaults_true_and_can_disable(): void
     {
-        foreach ([
-            ['', true],
-            ['true', true],
-            ['1', true],
-            ['false', false],
-            ['0', false],
-        ] as [$value, $expected]) {
-            $environment = [
-                'APP_ENV' => 'testing',
-                'APP_KEY' => 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-                'CACHE_STORE' => 'array',
-                'SESSION_DRIVER' => 'array',
-            ];
+        $envDirectory = sys_get_temp_dir().'/taxi-pwa-env-'.bin2hex(random_bytes(8));
+        mkdir($envDirectory, 0700, true);
 
-            if ($value !== '') {
-                $environment['PWA_SW_ENABLED'] = $value;
-            }
+        try {
+            foreach ([
+                ['', true],
+                ['true', true],
+                ['1', true],
+                ['false', false],
+                ['0', false],
+            ] as [$value, $expected]) {
+                $environment = [
+                    'APP_ENV' => 'testing',
+                    'APP_KEY' => 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+                    'CACHE_STORE' => 'array',
+                    'SESSION_DRIVER' => 'array',
+                    'PWA_SW_ENABLED' => false,
+                    'TAXI_TEST_ENV_PATH' => $envDirectory,
+                ];
 
-            $script = <<<'PHP'
+                if ($value !== '') {
+                    $environment['PWA_SW_ENABLED'] = $value;
+                }
+
+                $script = <<<'PHP'
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
+$app->useEnvironmentPath(getenv('TAXI_TEST_ENV_PATH'));
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 echo json_encode(config('pwa.sw_enabled'));
 PHP;
 
-            $process = new Process(['php', '-r', $script], base_path(), $environment);
-            $process->mustRun();
+                $process = new Process(['php', '-r', $script], base_path(), $environment);
+                $process->mustRun();
 
-            $this->assertSame($expected, json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR), "PWA_SW_ENABLED={$value}");
+                $this->assertSame($expected, json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR), "PWA_SW_ENABLED={$value}");
+            }
+        } finally {
+            @rmdir($envDirectory);
         }
     }
 }

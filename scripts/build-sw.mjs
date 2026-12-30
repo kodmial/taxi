@@ -21,6 +21,12 @@ export function readPackageVersion(rootDir = ROOT_DIR) {
 }
 
 export function readGitShortSha(rootDir = ROOT_DIR) {
+    const envSha = (process.env.SW_GIT_SHA ?? process.env.GITHUB_SHA ?? '').trim().slice(0, 7);
+
+    if (envSha !== '') {
+        return envSha;
+    }
+
     try {
         const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
             cwd: rootDir,
@@ -28,9 +34,13 @@ export function readGitShortSha(rootDir = ROOT_DIR) {
             stdio: ['ignore', 'pipe', 'ignore'],
         }).trim();
 
-        return sha || 'unknown';
-    } catch {
-        return 'unknown';
+        if (sha === '') {
+            throw new Error('git rev-parse returned an empty SHA');
+        }
+
+        return sha;
+    } catch (error) {
+        throw new Error('Unable to determine git SHA for the service worker; set SW_GIT_SHA or build from a git checkout', { cause: error });
     }
 }
 

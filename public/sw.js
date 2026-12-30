@@ -1,5 +1,5 @@
-const SW_VERSION = '1.0.0-e63e25a';
-const CACHE_NAME = 'taxi-static-1.0.0-e63e25a';
+const SW_VERSION = '1.0.0-1a256a7';
+const CACHE_NAME = 'taxi-static-1.0.0-1a256a7';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSET_PREFIX = '/build/assets/';
 
@@ -21,17 +21,13 @@ function isSameOriginStaticAsset(url) {
 self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE_NAME);
+        const response = await fetch(OFFLINE_URL, { cache: 'reload' });
 
-        try {
-            const response = await fetch(OFFLINE_URL, { cache: 'reload' });
-
-            if (isCacheableResponse(response)) {
-                await cache.put(OFFLINE_URL, response);
-            }
-        } catch {
-            // The install should still finish so the worker can fetch the page later.
+        if (!isCacheableResponse(response)) {
+            throw new Error('Unable to precache the offline page');
         }
 
+        await cache.put(OFFLINE_URL, response);
         await self.skipWaiting();
     })());
 });
@@ -102,7 +98,11 @@ self.addEventListener('fetch', (event) => {
             const response = await fetch(request);
 
             if (isCacheableResponse(response)) {
-                await cache.put(request, response.clone());
+                try {
+                    await cache.put(request, response.clone());
+                } catch {
+                    // Caching failure must not fail an otherwise successful network response.
+                }
             }
 
             return response;

@@ -50,7 +50,9 @@ start_container() {
         "$IMAGE" >/dev/null
 }
 
-docker build -t "$IMAGE" "$ROOT_DIR"
+SW_GIT_SHA="${SW_GIT_SHA:-$(git -C "$ROOT_DIR" rev-parse --short HEAD)}"
+
+docker build -t "$IMAGE" "$ROOT_DIR" --build-arg "SW_GIT_SHA=${SW_GIT_SHA}"
 
 start_container
 wait_for_health

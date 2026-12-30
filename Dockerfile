@@ -2,6 +2,9 @@
 
 FROM node:20-bookworm-slim AS assets
 
+ARG SW_GIT_SHA
+ENV SW_GIT_SHA=${SW_GIT_SHA}
+
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci

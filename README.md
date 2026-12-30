@@ -196,7 +196,7 @@ healthcheck. The image is self-contained and does not require any hosting
 platform account or external database.
 
 ```sh
-docker build -t taxi:local .
+docker build -t taxi:local . --build-arg SW_GIT_SHA="$(git rev-parse --short HEAD)"
 docker run --rm -p 8000:8000 \
   -e APP_KEY="base64:$(openssl rand -base64 32)" \
   -v taxi-data:/var/lib/taxi \
