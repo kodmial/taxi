@@ -133,12 +133,33 @@ environment, not production. `APP_URL` and `ASSET_URL` are set dynamically to
 the tunnel origin, and `TRUSTED_PROXIES=127.0.0.1` lets Laravel honor the
 tunnel's forwarded protocol for the local tunnel client.
 
+## Service worker and offline page (PWA-04)
+
+The production build generates `public/sw.js` from `resources/pwa/sw.js` and
+substitutes `__SW_VERSION__` with the `package.json` version and the short git
+SHA into the `taxi-static-<version>-<sha>` cache name. `PWA_SW_ENABLED`
+(`pwa.sw_enabled`, default `true`) is rendered as
+`<meta name="pwa-sw-enabled" content="1|0">` on client and driver pages. The
+browser registers `/sw.js` only in a production Vite build, on an HTTPS secure
+context, on a public non-loopback host (`localhost`, `127.0.0.1`, `[::1]` are
+excluded), when the meta flag is `1`, and when `navigator.serviceWorker` exists.
+Registration uses no explicit scope, so the scope is the origin root `/`.
+`/login` and `/register` do not register a service worker.
+
+The worker caches only `/build/assets/*` (versioned, cache-first) and the static
+public `/offline.html` fallback. Online navigations always use the network;
+failed offline navigations return only `/offline.html`. HTML responses, `/api/*`,
+auth responses, redirects, non-200 responses and non-GET requests are never
+cached. Old caches are deleted on activation.
+
 ## Smoke test (GitHub Actions)
 
 The manual **Smoke test temporary hosting** workflow checks a running temporary
 test host from GitHub Actions with a mobile User-Agent. It does not use Render,
-a VPS, or repository secrets and requires no PWA checks; `/sw.js`, the web app
-manifest, and active service worker registration belong to PWA smoke issue #42.
+a VPS, or repository secrets. The PWA smoke checks originally tracked in #42
+(`/sw.js`, its active root-scope registration, and Cache Storage restrictions)
+are part of this smoke run; the web app manifest and icons remain covered by the
+PWA feature tests.
 
 1. Open **Actions → Smoke test temporary hosting → Run workflow** and pass the
    public `base_url` from the hosting run. Alternatively, pass `hosting_run_id`
@@ -154,12 +175,18 @@ manifest, and active service worker registration belong to PWA smoke issue #42.
 The smoke check requests `/health`, `/`, `/login`, and `/register` with a mobile
 User-Agent. It requires `/health` to return HTTP 200 with JSON `status=ok`,
 checks `/` for an HTML shell marker, extracts and downloads each Vite asset from
-`/build/assets/` with HTTP 200 and a non-empty body, verifies the login
-(email/password) and registration (role selection) fields, and checks HTML
-doctype and mobile viewport metadata. It exits non-zero on HTTP 5xx, a timeout,
-a missing shell marker, broken assets, or invalid required fields, reporting the
-URL, HTTP status, and body fragment. Successful output is also appended to
-`$GITHUB_STEP_SUMMARY` in GitHub Actions.
+`/build/assets/` with HTTP 200 and a non-empty body, checks `/sw.js` returns
+HTTP 200 with a JavaScript MIME type, verifies the login (email/password) and
+registration (role selection) fields, and checks HTML doctype and mobile
+viewport metadata. It then launches headless Chrome, verifies `/login` and
+`/register` do not register a service worker, registers a smoke client, opens
+`/client`, and requires `navigator.serviceWorker.ready`, an active
+`getRegistration('/sw.js')` registration with the origin-root scope, and cache
+storage restricted to `/offline.html` and `/build/assets/*`. It exits non-zero on
+HTTP 5xx, a timeout, a missing shell marker, broken assets, invalid required
+fields, a bad `/sw.js` response, or missing/incorrect service worker
+registration, reporting the URL, HTTP status, and body fragment. Successful
+output is also appended to `$GITHUB_STEP_SUMMARY` in GitHub Actions.
 
 ## Docker (production image)
 
@@ -169,7 +196,7 @@ healthcheck. The image is self-contained and does not require any hosting
 platform account or external database.
 
 ```sh
-docker build -t taxi:local .
+docker build -t taxi:local . --build-arg SW_GIT_SHA="$(git rev-parse --short HEAD)"
 docker run --rm -p 8000:8000 \
   -e APP_KEY="base64:$(openssl rand -base64 32)" \
   -v taxi-data:/var/lib/taxi \

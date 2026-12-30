@@ -35,6 +35,7 @@ function fetchFor(overrides = {}) {
         '/register': response(200, html('<select name="role"><option value="client">Client</option><option value="driver">Driver</option></select>')),
         '/build/assets/app-123.css': response(200, 'body{}', 'text/css'),
         '/build/assets/app-456.js': response(200, 'console.log(1)', 'text/javascript'),
+        '/sw.js': response(200, "const CACHE_NAME = 'taxi-static-1.0.0-abc1234';", 'application/javascript'),
     };
 
     return (url, init) => {
@@ -145,6 +146,7 @@ describe('smoke-check', () => {
             'root',
             'vite-asset',
             'vite-asset',
+            'sw.js',
             'login',
             'register',
         ]);
@@ -210,5 +212,28 @@ describe('smoke-check', () => {
                 fetchImpl: () => Promise.reject(new Error('network down')),
             }),
         ).rejects.toThrow(/Request failed for https:\/\/example\.lhr\.life\/health: network down/);
+    });
+    it('fails when /sw.js is missing a JS MIME type, has a bad status or keeps __SW_VERSION__', async () => {
+        await expect(
+            runSmokeChecks('https://example.lhr.life', {
+                fetchImpl: fetchFor({
+                    '/sw.js': response(200, 'const CACHE_NAME = "taxi-static-1.0.0-abc";', 'text/html'),
+                }),
+            }),
+        ).rejects.toThrow(/sw\.js check failed for https:\/\/example\.lhr\.life\/sw\.js: expected a JavaScript MIME type/);
+
+        await expect(
+            runSmokeChecks('https://example.lhr.life', {
+                fetchImpl: fetchFor({ '/sw.js': response(404, 'not found', 'text/html') }),
+            }),
+        ).rejects.toThrow(/sw\.js check failed for https:\/\/example\.lhr\.life\/sw\.js: expected HTTP 200, got HTTP 404/);
+
+        await expect(
+            runSmokeChecks('https://example.lhr.life', {
+                fetchImpl: fetchFor({
+                    '/sw.js': response(200, "const CACHE_NAME = 'taxi-static-__SW_VERSION__';", 'text/javascript'),
+                }),
+            }),
+        ).rejects.toThrow(/service worker version placeholder was not substituted/);
     });
 });
