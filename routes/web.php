@@ -8,6 +8,7 @@ use App\Http\Controllers\Driver\HomeController;
 use App\Http\Controllers\Driver\ProfileController;
 use App\Http\Controllers\DriverOnlineController;
 use App\Http\Controllers\LocationController;
+use App\Http\Controllers\OrderCancellationController;
 use App\Http\Controllers\OrderController;
 use Illuminate\Support\Facades\Route;
 
@@ -74,6 +75,8 @@ Route::middleware(['auth', 'role:client'])->post('/api/orders', [OrderController
     ->name('orders.store');
 
 Route::middleware(['auth', 'role:client'])->prefix('client')->name('client.')->group(function () {
+    Route::post('/orders/{order}/cancel', [OrderCancellationController::class, 'cancel'])
+        ->name('orders.cancel');
     Route::get('/', fn () => view('client.home'))->name('home');
     Route::get('/{any}', fn () => view('client.home'))->where('any', '.*');
 });
@@ -82,6 +85,8 @@ Route::middleware(['auth', 'role:driver'])->get('/api/orders/available', [Availa
     ->name('orders.available');
 
 Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.')->group(function () {
+    Route::post('/orders/{order}/cancel', [OrderCancellationController::class, 'cancel'])
+        ->name('orders.cancel');
     Route::post('/online', [DriverOnlineController::class, 'goOnline'])->name('online');
     Route::post('/offline', [DriverOnlineController::class, 'goOffline'])->name('offline');
     Route::get('/', [HomeController::class, 'index'])->name('home');

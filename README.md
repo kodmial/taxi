@@ -53,6 +53,38 @@ pickup lookup from geolocation, and manual editing when geolocation is denied.
 The JavaScript helpers live in `resources/js/address.js` and are initialized by
 `initAddressForms`.
 
+## Order cancellation (ORDER-07)
+
+The domain contract lives in `App\Services\OrderCancellationService`:
+
+```php
+$cancelled = app(OrderCancellationService::class)->cancel($order, $actor);
+```
+
+`cancel()` accepts only the order's client or its assigned driver (other actors
+receive an authorization error), transitions the order to `cancelled` through
+`OrderStatusService` (ORDER-02), and relies on the active-order invariant
+(ORDER-03) so the client and driver slots are released atomically. Cancellation
+is allowed from `new`, `accepted`, `arrived`, and `in_progress`; `completed` and
+`cancelled` orders raise a transition conflict.
+
+Both endpoints run on the `web` stack with session, CSRF, `auth`, and role
+middleware:
+
+- `POST /client/orders/{order}/cancel` — client cancels their own order.
+- `POST /driver/orders/{order}/cancel` — driver cancels their assigned order.
+
+JSON clients send `Accept: application/json` and a CSRF token via
+`X-CSRF-TOKEN`, using the plain `<meta name="csrf-token">` value. Alternatively,
+`X-XSRF-TOKEN` must be the URL-decoded value of Laravel's encrypted
+`XSRF-TOKEN` cookie; the plain meta token is not accepted in that header. A successful
+JSON cancellation returns `200` with `{"order": {"id": ..., "status": "cancelled"}, "status": "cancelled"}`
+and HTML requests redirect to the actor's home (`/client` or `/driver`).
+Status codes follow one matrix: `401` for guests, `403` for a foreign order or
+wrong role, `404` for a missing/invalid order ID, `409` for a status conflict
+or race, `422` for a malformed payload, and `419` for a CSRF failure. Guest HTML
+navigation still redirects `302` to `/login`.
+
 ## Development
 
 ```sh
