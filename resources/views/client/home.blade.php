@@ -27,8 +27,18 @@
             </form>
         </x-card>
 
+        <x-card padding="lg">
+            <h2 class="text-lg font-semibold">{{ __('Where to?') }}</h2>
+            <p class="mt-2 text-sm text-taxi-muted">
+                {{ __('Choose pickup and destination addresses or select points on the map.') }}
+            </p>
+            <div class="mt-4">
+                <x-address />
+            </div>
+        </x-card>
+
         <x-card padding="sm">
-            <x-map height="h-64" :label="__('Order map')" data-order-map />
+            <x-map height="h-64" :label="__('Order map')" data-order-map data-address-map />
         </x-card>
 
         <x-card padding="lg" data-order-panel data-order-state="empty" data-order-id="">

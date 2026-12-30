@@ -44,6 +44,15 @@ The module exports `loadYandexMaps`, `createYandexMap`, `initMapElements`, and
 the fixed controller API `addMarker`, `updateMarker`, `removeMarker`, and
 `centerMap` (also available as controller methods).
 
+The `x-address` Blade component renders the pickup and destination address
+form used by ORDER-05. It uses the same `YANDEX_MAPS_API_KEY` as `x-map` and
+populates `pickup_address`, `pickup_lat`, `pickup_lng`, `destination_address`,
+`destination_lat`, and `destination_lng`. Address fields support Yandex
+Geocoder suggestions, map point selection with reverse geocoding, automatic
+pickup lookup from geolocation, and manual editing when geolocation is denied.
+The JavaScript helpers live in `resources/js/address.js` and are initialized by
+`initAddressForms`.
+
 ## Order cancellation (ORDER-07)
 
 The domain contract lives in `App\Services\OrderCancellationService`:

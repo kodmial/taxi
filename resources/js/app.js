@@ -1,3 +1,4 @@
+import { initAddressForms } from './address.js';
 import { initDriverOnlineForms } from './driver-online.js';
 import { initDriverProfileForms } from './driver-profile.js';
 import { initLocationTracking } from './location.js';
@@ -162,6 +163,7 @@ document.querySelectorAll(sheetSelector).forEach((sheet) => {
 initDriverOnlineForms(document);
 initDriverProfileForms(document);
 initLocationTracking(document);
+initAddressForms(document);
 const orderPoller = initOrderPolling(document);
 void initMapElements(document).then(() => {
     orderPoller?.refresh();
