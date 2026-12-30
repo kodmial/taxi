@@ -176,7 +176,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('CLOUDFLARED_SHA256: "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2"', $workflow);
         $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64', $workflow);
         $this->assertStringNotContainsString('releases/latest', $workflow);
-        $this->assertStringContainsString("--proto '=https' --tlsv1.2", $workflow);
+        $this->assertStringContainsString('--proto =https --tlsv1.2', $workflow);
         $this->assertStringContainsString('echo "${CLOUDFLARED_SHA256}  $RUNNER_TEMP/cloudflared" | sha256sum -c -', $workflow);
         $this->assertStringContainsString('"$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate', $workflow);
         $this->assertStringContainsString('https://[a-z0-9-]+\.trycloudflare\.com', $workflow);
@@ -208,7 +208,7 @@ class TestHostingWorkflowTest extends TestCase
             'host'
         )['Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback'];
 
-        $curlPos = strpos($tunnel, "curl -fsSL --proto '=https' --tlsv1.2");
+        $curlPos = strpos($tunnel, 'curl -fsSL --proto =https --tlsv1.2');
         $verifyPos = strpos($tunnel, 'sha256sum -c -');
         $chmodPos = strpos($tunnel, 'chmod +x "$RUNNER_TEMP/cloudflared"');
 
