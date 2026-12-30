@@ -1,0 +1,111 @@
+name: Smoke test temporary hosting
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Public HTTPS URL of the temporary test host (or workflow #7 base_url output)
+        required: false
+        default: ''
+        type: string
+      hosting_run_id:
+        description: Optional Temporary test hosting run id to read the tunnel-url artifact or base_url output
+        required: false
+        default: ''
+        type: string
+      step_summary:
+        description: Optional step-summary text or file containing the public URL
+        required: false
+        default: ''
+        type: string
+  workflow_call:
+    inputs:
+      base_url:
+        description: Public HTTPS URL of the temporary test host
+        required: false
+        default: ''
+        type: string
+      hosting_run_id:
+        description: Optional Temporary test hosting run id to read the tunnel-url artifact or base_url output
+        required: false
+        default: ''
+        type: string
+      step_summary:
+        description: Optional step-summary text or file containing the public URL
+        required: false
+        default: ''
+        type: string
+    outputs:
+      base_url:
+        description: Resolved public base URL that was checked
+        value: ${{ jobs.smoke.outputs.base_url }}
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke test public URL with mobile User-Agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      base_url: ${{ steps.resolve.outputs.base_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Resolve public URL
+        id: resolve
+        shell: bash
+        env:
+          INPUT_BASE_URL: ${{ inputs.base_url }}
+          HOSTING_RUN_ID: ${{ inputs.hosting_run_id }}
+          STEP_SUMMARY: ${{ inputs.step_summary }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          base_url="$INPUT_BASE_URL"
+          if [ -z "$base_url" ] && [ -n "$HOSTING_RUN_ID" ]; then
+            artifact_dir="$RUNNER_TEMP/smoke-artifact"
+            mkdir -p "$artifact_dir"
+            gh run download "$HOSTING_RUN_ID" \
+              --repo "$REPOSITORY" \
+              --name tunnel-url \
+              --dir "$artifact_dir" || true
+            url_file=$(find "$artifact_dir" -type f -name 'tunnel-url.txt' -print -quit || true)
+            if [ -n "$url_file" ] && [ -s "$url_file" ]; then
+              base_url=$(head -n 1 "$url_file" | tr -d '\r')
+            fi
+            if [ -z "$base_url" ]; then
+              base_url=$(gh api "repos/$REPOSITORY/actions/runs/$HOSTING_RUN_ID/jobs" \
+                --jq '[.jobs[].outputs.base_url // empty] | map(select(length > 0)) | first // empty' 2>/dev/null || true)
+            fi
+          fi
+          if [ -z "$base_url" ] && [ -n "$STEP_SUMMARY" ]; then
+            if [ -f "$STEP_SUMMARY" ]; then
+              base_url=$(node scripts/smoke-check.mjs --extract-url < "$STEP_SUMMARY")
+            else
+              base_url=$(node scripts/smoke-check.mjs --extract-url <<< "$STEP_SUMMARY")
+            fi
+          fi
+          if [ -z "$base_url" ]; then
+            echo "No base_url resolved: provide inputs.base_url, inputs.hosting_run_id with tunnel-url artifact/output, or inputs.step_summary" >&2
+            exit 1
+          fi
+          echo "base_url=$base_url" >> "$GITHUB_OUTPUT"
+          echo "Resolved public URL: $base_url"
+
+      - name: Run smoke checks with mobile User-Agent
+        shell: bash
+        env:
+          BASE_URL: ${{ steps.resolve.outputs.base_url }}
+        run: |
+          set -euo pipefail
+          node scripts/smoke-check.mjs --base-url "$BASE_URL"
