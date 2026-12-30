@@ -25,6 +25,12 @@
     ];
     $hasFlashMessages = collect($flashMessages)->contains(fn ($message) => filled($message));
     $hasValidationErrors = ($errors ?? null) instanceof \Illuminate\Support\ViewErrorBag && $errors->any();
+
+    $pwaConfig = in_array($resolvedRole, ['client', 'driver'], true)
+        ? config("pwa.{$resolvedRole}")
+        : null;
+    $pwaManifest = is_array($pwaConfig) ? ($pwaConfig['manifest'] ?? null) : null;
+    $hasPwaHead = is_string($pwaManifest) && file_exists(public_path(ltrim($pwaManifest, '/')));
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
@@ -37,6 +43,14 @@
     <meta name="format-detection" content="telephone=no">
 
     <title>{{ $pageTitle }}</title>
+
+    @if ($hasPwaHead)
+        <link rel="manifest" href="{{ $pwaManifest }}">
+        <link rel="icon" href="{{ $pwaConfig['favicon'] }}" type="image/x-icon">
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ $pwaConfig['apple_touch_icon'] }}">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="{{ $pwaConfig['short_name'] }}">
+    @endif
 
     @fonts
 
