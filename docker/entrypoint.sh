@@ -34,7 +34,7 @@ mkdir -p "$(dirname "$DB_DATABASE")" \
 # If the file already exists this is a no-op; if it does not exist
 # it will be created with default permissions (the app user should
 # be able to write to the directory thanks to the Dockerfile chown).
-touch "$DB_DATABASE" 2>/dev/null || true
+touch "$DB_DATABASE"
 
 php artisan config:clear
 php artisan migrate --force
