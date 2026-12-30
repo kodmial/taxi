@@ -125,8 +125,10 @@ Limitations: the URL is a temporary Pinggy SSH tunnel (`pinggy.io`,
 `run.pinggy-free.link`) that stops working when the job ends, fails, is
 cancelled, or reaches `duration_hours`; free Pinggy tunnels also expire after 60
 minutes, so re-run the workflow before that limit for longer sessions. Pinggy
-also shows a one-time browser caution page ("Enter site"); the smoke script
-sends `X-Pinggy-No-Screen: true` to bypass it for automated checks.
+also shows a one-time browser caution page ("Enter site"); the HTTP smoke
+sends `X-Pinggy-No-Screen: true` and the headless PWA smoke uses the
+non-browser `TaxiSmokePwa/1.0` User-Agent (both are Pinggy bypasses) for
+automated checks.
 The SQLite database is created inside the job and is discarded during cleanup,
 so data is ephemeral and not shared between runs. This is a test/demo
 environment, not production. `APP_URL` and `ASSET_URL` are set dynamically to
