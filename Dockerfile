@@ -2,6 +2,9 @@
 
 FROM node:20-bookworm-slim AS assets
 
+ARG SW_GIT_SHA
+ENV SW_GIT_SHA=${SW_GIT_SHA}
+
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -38,6 +41,7 @@ RUN composer install \
 
 COPY . .
 COPY --from=assets /app/public/build ./public/build
+COPY --from=assets /app/public/sw.js ./public/sw.js
 
 RUN composer dump-autoload --no-dev --optimize --no-scripts \
     && chmod +x docker/entrypoint.sh

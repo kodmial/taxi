@@ -5,6 +5,7 @@ import { initDriverProfileForms } from './driver-profile.js';
 import { initLocationTracking } from './location.js';
 import { initOrderAcceptForms } from './order-accept.js';
 import { initOrderPolling } from './order-polling.js';
+import { initServiceWorker } from './pwa.js';
 import { initMapElements } from './yandex-maps.js';
 
 const sheetSelector = '[data-sheet]';
@@ -167,6 +168,7 @@ initOrderAcceptForms(document);
 initDriverProfileForms(document);
 initLocationTracking(document);
 initAddressForms(document);
+initServiceWorker();
 const orderPoller = initOrderPolling(document);
 const availableOrdersPoller = initAvailableOrdersPolling(document);
 void initMapElements(document).then(() => {
