@@ -15,6 +15,9 @@ export const SW_REQUEST_PATH = '/sw.js';
 // A non-browser UA keeps that interstitial out of the headless PWA smoke while
 // still exercising service-worker registration on the public HTTPS origin.
 export const PWA_SMOKE_USER_AGENT = 'TaxiSmokePwa/1.0';
+// Service-worker script fetches use the browser-process User-Agent, so launch
+// Chrome with the same non-browser UA instead of relying only on CDP overrides.
+export const PWA_SMOKE_BROWSER_USER_AGENT_FLAG = `--user-agent=${PWA_SMOKE_USER_AGENT}`;
 
 export function isJavaScriptContentType(contentType) {
     const base = String(contentType ?? '').split(';', 1)[0].trim().toLowerCase();
@@ -508,6 +511,7 @@ export async function launchHeadlessBrowser(options = {}) {
         '--no-default-browser-check',
         '--disable-background-networking',
         '--disable-extensions',
+        PWA_SMOKE_BROWSER_USER_AGENT_FLAG,
         '--remote-allow-origins=*',
         '--remote-debugging-port=0',
         `--user-data-dir=${userDataDir}`,
