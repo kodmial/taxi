@@ -32,6 +32,7 @@
     ];
     $isAccepted = $order->status === \App\Enums\OrderStatus::Accepted;
     $isArrived = $order->status === \App\Enums\OrderStatus::Arrived;
+    $isInProgress = $order->status === \App\Enums\OrderStatus::InProgress;
 @endphp
 
 <x-layouts.app :title="__('Active order')" role="driver">
@@ -160,8 +161,27 @@
                 </form>
             @endif
 
+            @if ($isInProgress)
+                <form
+                    method="POST"
+                    action="{{ route('driver.orders.complete', $order) }}"
+                    class="mt-4"
+                    data-order-complete-form
+                    data-order-id="{{ $order->id }}"
+                    data-error-403="{{ __('You cannot update this order.') }}"
+                    data-error-409="{{ __('Order status has already changed. Reload the page.') }}"
+                    data-error-419="{{ __('Session expired. Reload the page and try again.') }}"
+                    data-generic-error="{{ __('Could not complete the trip.') }}"
+                    data-network-error="{{ __('Network error. Please try again.') }}"
+                >
+                    @csrf
+                    <x-button type="submit" class="w-full" data-order-complete-button>{{ __('Complete trip') }}</x-button>
+                </form>
+            @endif
+
             <p class="mt-3 text-sm text-taxi-danger" data-order-arrive-error role="alert" hidden></p>
             <p class="mt-3 text-sm text-taxi-danger" data-order-start-error role="alert" hidden></p>
+            <p class="mt-3 text-sm text-taxi-danger" data-order-complete-error role="alert" hidden></p>
             <p class="mt-3 text-sm text-taxi-danger" data-order-error role="alert" hidden></p>
         </x-card>
 
