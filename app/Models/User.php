@@ -51,6 +51,26 @@ class User extends Authenticatable
     }
 
     /**
+     * Get the stored location belonging to the user.
+     *
+     * @return HasOne<UserLocation, $this>
+     */
+    public function location(): HasOne
+    {
+        return $this->hasOne(UserLocation::class);
+    }
+
+    /**
+     * Alias for the user's stored location relationship.
+     *
+     * @return HasOne<UserLocation, $this>
+     */
+    public function userLocation(): HasOne
+    {
+        return $this->location();
+    }
+
+    /**
      * Boot the model.
      */
     protected static function booted(): void
