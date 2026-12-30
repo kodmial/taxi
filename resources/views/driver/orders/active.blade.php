@@ -17,6 +17,19 @@
     }
 
     $status = $order->status->value;
+    $routeNavigation = $routeNavigation ?? [
+        'available' => false,
+        'status' => $status,
+        'target_lat' => null,
+        'target_lng' => null,
+        'target_address' => null,
+        'pickup_lat' => $order->pickup_lat,
+        'pickup_lng' => $order->pickup_lng,
+        'pickup_address' => $order->pickup_address,
+        'destination_lat' => $order->destination_lat,
+        'destination_lng' => $order->destination_lng,
+        'destination_address' => $order->destination_address,
+    ];
 @endphp
 
 <x-layouts.app :title="__('Active order')" role="driver">
@@ -76,6 +89,39 @@
                     <dd class="min-w-0 text-right font-medium" data-order-destination-address>{{ $order->destination_address }}</dd>
                 </div>
             </dl>
+
+            @if ($routeNavigation['available'])
+                <section
+                    class="mt-4 space-y-2 border-t border-taxi-border pt-4"
+                    data-route-navigation
+                    data-status="{{ $routeNavigation['status'] }}"
+                    data-route-status="{{ $routeNavigation['status'] }}"
+                    data-target-lat="{{ $routeNavigation['target_lat'] }}"
+                    data-target-lng="{{ $routeNavigation['target_lng'] }}"
+                    data-target-address="{{ $routeNavigation['target_address'] }}"
+                    data-pickup-lat="{{ $routeNavigation['pickup_lat'] }}"
+                    data-pickup-lng="{{ $routeNavigation['pickup_lng'] }}"
+                    data-pickup-address="{{ $routeNavigation['pickup_address'] }}"
+                    data-destination-lat="{{ $routeNavigation['destination_lat'] }}"
+                    data-destination-lng="{{ $routeNavigation['destination_lng'] }}"
+                    data-destination-address="{{ $routeNavigation['destination_address'] }}"
+                    aria-label="Маршрут в навигаторе"
+                >
+                    <p class="text-xs font-semibold uppercase tracking-wide text-taxi-muted">Цель маршрута</p>
+                    <p class="break-words text-sm font-medium" data-route-navigation-target>{{ $routeNavigation['target_address'] }}</p>
+
+                    <x-button type="button" class="mt-2 w-full" data-route-navigation-button>
+                        Маршрут в навигаторе
+                    </x-button>
+
+                    <p
+                        class="text-sm text-taxi-danger"
+                        data-route-navigation-error
+                        role="alert"
+                        hidden
+                    >Недостаточно координат для построения маршрута</p>
+                </section>
+            @endif
 
             <p class="mt-3 text-sm text-taxi-danger" data-order-error role="alert" hidden></p>
         </x-card>

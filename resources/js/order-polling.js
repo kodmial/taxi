@@ -442,6 +442,30 @@ export function createOrderPoller(options = {}) {
         options.onStateChange?.(nextState);
     }
 
+    function notifyOrderUpdated(order) {
+        const target = doc ?? win;
+
+        if (!target || typeof target.dispatchEvent !== 'function') {
+            return;
+        }
+
+        try {
+            const EventConstructor =
+                typeof win?.CustomEvent === 'function'
+                    ? win.CustomEvent
+                    : typeof globalThis.CustomEvent === 'function'
+                      ? globalThis.CustomEvent
+                      : null;
+            const event = EventConstructor
+                ? new EventConstructor('taxi:order:updated', { detail: order })
+                : { type: 'taxi:order:updated', detail: order };
+
+            target.dispatchEvent(event);
+        } catch {
+            // DOM ordering must not depend on notification listeners.
+        }
+    }
+
     function updateOrder(order) {
         hasSnapshot = true;
         lastOrder = order;
@@ -450,6 +474,7 @@ export function createOrderPoller(options = {}) {
         const controller = resolveMapController(options, root, panel);
         applyOrderMarkers(controller, order);
         options.onUpdate?.(order);
+        notifyOrderUpdated(order);
 
         return { order, markers: controller !== null };
     }
