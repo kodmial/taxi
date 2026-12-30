@@ -51,6 +51,19 @@ class User extends Authenticatable
     }
 
     /**
+     * Determine whether the driver has a complete vehicle profile.
+     *
+     * A driver may only go online or accept an order once the driver profile
+     * exists and every required vehicle field is filled in.
+     */
+    public function hasCompleteDriverProfile(): bool
+    {
+        $profile = $this->driverProfile;
+
+        return $profile instanceof DriverProfile && $profile->isComplete();
+    }
+
+    /**
      * Get the stored location belonging to the user.
      *
      * @return HasOne<UserLocation, $this>

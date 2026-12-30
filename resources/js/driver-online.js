@@ -3,6 +3,103 @@ import { DRIVER_ONLINE_CHANGE_EVENT, dispatchDriverEvent } from './driver-events
 const ONLINE = 'online';
 const OFFLINE = 'offline';
 
+/**
+ * Error code returned with a 409 that is caused by an incomplete vehicle
+ * profile instead of a status conflict.
+ */
+export const DRIVER_PROFILE_ERROR_CODE = 'driver_profile_incomplete';
+
+/**
+ * Route used when the page does not expose a profile link.
+ */
+export const DRIVER_PROFILE_PATH = '/driver/profile';
+
+/**
+ * Selector of the existing profile link rendered by the driver home page.
+ */
+export const DRIVER_PROFILE_LINK_SELECTOR = '[data-driver-profile-link]';
+
+/**
+ * Fallback message for a profile-required 409 without a message body.
+ */
+export const DRIVER_PROFILE_REQUIRED_MESSAGE = 'Your vehicle profile is incomplete. Fill in the car model, color, and number before going online.';
+
+/**
+ * Determine whether a failed response is the profile-required conflict.
+ */
+export function isProfileRequiredError(status, payload) {
+    return status === 409 && payload?.code === DRIVER_PROFILE_ERROR_CODE;
+}
+
+/**
+ * Resolve the driver profile URL from the existing link or the route.
+ */
+export function resolveDriverProfileUrl(root = typeof document !== 'undefined' ? document : null) {
+    for (const candidate of csrfRoots(root)) {
+        let link = null;
+
+        try {
+            link = typeof candidate.querySelector === 'function'
+                ? candidate.querySelector(DRIVER_PROFILE_LINK_SELECTOR)
+                : null;
+        } catch {
+            link = null;
+        }
+
+        if (!link) {
+            continue;
+        }
+
+        const href = typeof link.getAttribute === 'function' ? link.getAttribute('href') : null;
+
+        if (typeof href === 'string' && href.trim() !== '' && href.trim() !== '#') {
+            return href.trim();
+        }
+
+        if (typeof link.href === 'string' && link.href.trim() !== '') {
+            return link.href.trim();
+        }
+    }
+
+    return DRIVER_PROFILE_PATH;
+}
+
+/**
+ * Append an explicit link to the driver profile inside the given element.
+ */
+export function appendProfileLink(element, url) {
+    if (!element || typeof element.appendChild !== 'function' || !url) {
+        return false;
+    }
+
+    const doc = element.ownerDocument
+        ?? (typeof globalThis.document !== 'undefined' ? globalThis.document : null);
+
+    if (!doc || typeof doc.createElement !== 'function') {
+        return false;
+    }
+
+    if (typeof doc.createTextNode === 'function') {
+        try {
+            element.appendChild(doc.createTextNode(' '));
+        } catch {
+            // Skip the separator when the environment cannot create text nodes.
+        }
+    }
+
+    const link = doc.createElement('a');
+
+    if (typeof link.setAttribute === 'function') {
+        link.setAttribute('href', url);
+        link.setAttribute('data-driver-profile-cta', '');
+    }
+
+    link.textContent = 'Open vehicle profile';
+    element.appendChild(link);
+
+    return true;
+}
+
 function resolveLocation() {
     return globalThis.window?.location ?? globalThis.location;
 }
@@ -113,8 +210,8 @@ export function applyOnlineState(root, isOnline) {
     dispatchDriverEvent(root, DRIVER_ONLINE_CHANGE_EVENT, { isOnline: Boolean(isOnline) });
 }
 
-export function showOnlineError(root, message) {
-    const errorElement = root.querySelector('[data-driver-online-error]');
+export function showOnlineError(root, message, options = {}) {
+    const errorElement = root?.querySelector?.('[data-driver-online-error]');
 
     if (!errorElement) {
         return;
@@ -123,6 +220,10 @@ export function showOnlineError(root, message) {
     errorElement.textContent = message;
     errorElement.hidden = message === '';
     errorElement.setAttribute('role', 'alert');
+
+    if (message !== '' && options.profileUrl) {
+        appendProfileLink(errorElement, options.profileUrl);
+    }
 }
 
 export async function submitDriverOnlineForm(form, options = {}) {
@@ -164,10 +265,14 @@ export async function submitDriverOnlineForm(form, options = {}) {
     }
 
     if (!response.ok) {
+        const profileRequired = isProfileRequiredError(response.status, payload);
         const fallback = form.getAttribute?.(`data-error-${response.status}`)
             || form.getAttribute?.('data-generic-error')
             || 'Could not update online status.';
-        showOnlineError(root, payload?.message || fallback);
+        const message = payload?.message
+            || (profileRequired ? DRIVER_PROFILE_REQUIRED_MESSAGE : fallback);
+
+        showOnlineError(root, message, profileRequired ? { profileUrl: resolveDriverProfileUrl(root) } : {});
 
         return { ok: false, status: response.status, payload };
     }

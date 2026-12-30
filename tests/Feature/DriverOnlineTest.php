@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\IncompleteDriverProfileException;
+use App\Models\DriverProfile;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,7 +60,7 @@ class DriverOnlineTest extends TestCase
 
     public function test_driver_can_go_online_and_offline_with_json_contract(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => false]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
 
         $this->actingAs($driver)
             ->postEmptyJson('/driver/online')
@@ -77,7 +79,7 @@ class DriverOnlineTest extends TestCase
 
     public function test_driver_can_go_online_and_offline_with_html_form_redirects(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => false]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
 
         $this->actingAs($driver)
             ->post('/driver/online')
@@ -94,7 +96,7 @@ class DriverOnlineTest extends TestCase
 
     public function test_repeated_online_and_offline_calls_are_idempotent(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => false]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
 
         $this->actingAs($driver)
             ->postEmptyJson('/driver/offline')
@@ -126,7 +128,7 @@ class DriverOnlineTest extends TestCase
 
     public function test_driver_online_actions_ignore_payload_fields_and_only_change_own_state(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => false]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
         $otherDriver = User::factory()->driver()->create(['is_online' => true]);
 
         $this->actingAs($driver)
@@ -154,7 +156,7 @@ class DriverOnlineTest extends TestCase
 
     public function test_empty_json_bodies_are_accepted(): void
     {
-        $driver = User::factory()->driver()->create();
+        $driver = User::factory()->driver()->withVehicleProfile()->create();
 
         $this->actingAs($driver)
             ->postEmptyJson('/driver/online')
@@ -168,6 +170,136 @@ class DriverOnlineTest extends TestCase
             ], '{}')
             ->assertOk()
             ->assertExactJson(['is_online' => false]);
+    }
+
+    public function test_online_without_vehicle_profile_returns_409_json_and_keeps_state(): void
+    {
+        $driver = User::factory()->driver()->create(['is_online' => false]);
+        $this->assertNull($driver->driverProfile);
+
+        $this->actingAs($driver)
+            ->postEmptyJson('/driver/online')
+            ->assertStatus(409)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJsonStructure(['message', 'code'])
+            ->assertJsonPath('code', IncompleteDriverProfileException::CODE)
+            ->assertJsonPath('message', IncompleteDriverProfileException::forOnline()->getMessage());
+
+        $this->assertFalse($driver->fresh()->is_online);
+    }
+
+    public function test_online_with_incomplete_vehicle_profile_returns_409_and_keeps_state(): void
+    {
+        $incompleteProfiles = [
+            'empty string' => ['car_model' => '', 'car_color' => 'Red', 'car_number' => 'A001AA'],
+            'whitespace only' => ['car_model' => 'Lada', 'car_color' => '   ', 'car_number' => 'A001AA'],
+            'blank number' => ['car_model' => 'Lada', 'car_color' => 'Red', 'car_number' => "\t "],
+            'spaces everywhere' => ['car_model' => '  ', 'car_color' => ' ', 'car_number' => "\t"],
+        ];
+
+        foreach ($incompleteProfiles as $attributes) {
+            $driver = User::factory()->driver()->create(['is_online' => false]);
+            DriverProfile::factory()->create(['user_id' => $driver->id] + $attributes);
+
+            $this->assertFalse($driver->fresh()->hasCompleteDriverProfile());
+
+            $this->actingAs($driver)
+                ->postEmptyJson('/driver/online')
+                ->assertStatus(409)
+                ->assertJsonPath('code', IncompleteDriverProfileException::CODE)
+                ->assertJsonPath('message', IncompleteDriverProfileException::forOnline()->getMessage());
+
+            $this->assertFalse($driver->fresh()->is_online);
+        }
+    }
+
+    public function test_online_with_complete_vehicle_profile_succeeds(): void
+    {
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
+
+        $this->assertTrue($driver->fresh()->hasCompleteDriverProfile());
+
+        $this->actingAs($driver)
+            ->postEmptyJson('/driver/online')
+            ->assertOk()
+            ->assertExactJson(['is_online' => true]);
+
+        $this->assertTrue($driver->fresh()->is_online);
+    }
+
+    public function test_offline_works_without_vehicle_profile(): void
+    {
+        $driver = User::factory()->driver()->create(['is_online' => true]);
+        $this->assertNull($driver->driverProfile);
+
+        $this->actingAs($driver)
+            ->postEmptyJson('/driver/offline')
+            ->assertOk()
+            ->assertExactJson(['is_online' => false]);
+
+        $this->assertFalse($driver->fresh()->is_online);
+
+        $this->actingAs($driver)
+            ->post('/driver/offline')
+            ->assertStatus(302)
+            ->assertRedirect('/driver');
+
+        $this->assertFalse($driver->fresh()->is_online);
+
+        $incomplete = User::factory()->driver()->create(['is_online' => true]);
+        DriverProfile::factory()->create([
+            'user_id' => $incomplete->id,
+            'car_model' => 'Lada',
+            'car_color' => '   ',
+            'car_number' => 'A001AA',
+        ]);
+
+        $this->actingAs($incomplete)
+            ->postEmptyJson('/driver/offline')
+            ->assertOk()
+            ->assertExactJson(['is_online' => false]);
+
+        $this->assertFalse($incomplete->fresh()->is_online);
+    }
+
+    public function test_html_online_without_vehicle_profile_returns_409_with_clear_message(): void
+    {
+        $driver = User::factory()->driver()->create(['is_online' => false]);
+
+        $response = $this->actingAs($driver)->post('/driver/online');
+
+        $response->assertStatus(409);
+        $this->assertStringContainsString(
+            IncompleteDriverProfileException::forOnline()->getMessage(),
+            (string) $response->getContent(),
+        );
+        $this->assertFalse($driver->fresh()->is_online);
+    }
+
+    public function test_repeated_online_is_idempotent_with_profile_and_conflicts_without_it(): void
+    {
+        $withProfile = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
+
+        $this->actingAs($withProfile)
+            ->postEmptyJson('/driver/online')
+            ->assertOk()
+            ->assertExactJson(['is_online' => true]);
+
+        $this->actingAs($withProfile)
+            ->postEmptyJson('/driver/online')
+            ->assertOk()
+            ->assertExactJson(['is_online' => true]);
+
+        $this->assertTrue($withProfile->fresh()->is_online);
+
+        $withoutProfile = User::factory()->driver()->create(['is_online' => true]);
+
+        $this->actingAs($withoutProfile)
+            ->postEmptyJson('/driver/online')
+            ->assertStatus(409)
+            ->assertJsonPath('code', IncompleteDriverProfileException::CODE);
+
+        $this->assertTrue($withoutProfile->fresh()->is_online);
     }
 
     public function test_guests_are_redirected_or_unauthorized_without_changing_state(): void
@@ -217,7 +349,7 @@ class DriverOnlineTest extends TestCase
     {
         $this->app['env'] = 'local';
 
-        $driver = User::factory()->driver()->create(['is_online' => false]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
 
         $this->actingAs($driver)
             ->postEmptyJson('/driver/online')
@@ -284,7 +416,7 @@ class DriverOnlineTest extends TestCase
 
     public function test_active_order_conflict_returns_409_and_keeps_state(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => false]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
         $client = User::factory()->client()->create();
 
         Order::factory()
@@ -320,7 +452,7 @@ class DriverOnlineTest extends TestCase
 
     public function test_repeated_state_requests_are_idempotent_even_with_active_order(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => false]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => false]);
         $client = User::factory()->client()->create();
 
         Order::factory()

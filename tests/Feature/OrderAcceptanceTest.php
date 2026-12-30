@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
+use App\Exceptions\IncompleteDriverProfileException;
 use App\Models\DriverProfile;
 use App\Models\Order;
 use App\Models\User;
@@ -41,7 +42,7 @@ class OrderAcceptanceTest extends TestCase
 
     public function test_online_free_driver_accepts_new_unassigned_order(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => true]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => true]);
         $client = User::factory()->client()->create();
         $order = Order::factory()
             ->newOrder()
@@ -78,35 +79,80 @@ class OrderAcceptanceTest extends TestCase
         $this->assertSame(0, Order::query()->availableForDriver()->count());
     }
 
-    public function test_incomplete_or_missing_vehicle_profile_does_not_block_acceptance(): void
+    public function test_incomplete_or_missing_vehicle_profile_blocks_acceptance(): void
     {
         $driver = User::factory()->driver()->create(['is_online' => true]);
         $this->assertNull($driver->driverProfile);
+        $order = Order::factory()->newOrder()->create(['driver_id' => null]);
+        $before = $this->orderRow($order);
+
+        $this->actingAs($driver)
+            ->postEmptyJson("/api/orders/{$order->id}/accept")
+            ->assertStatus(409)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJsonStructure(['message', 'code'])
+            ->assertJsonPath('code', IncompleteDriverProfileException::CODE)
+            ->assertJsonPath('message', IncompleteDriverProfileException::forAcceptance()->getMessage());
+
+        $this->assertSame($before, $this->orderRow($order));
+        $this->assertNull($order->fresh()->driver_id);
+        $this->assertSame(OrderStatus::New, $order->fresh()->status);
+        $this->assertSame(0, Order::query()->activeForDriver($driver->id)->count());
+    }
+
+    public function test_partially_filled_vehicle_profile_blocks_acceptance(): void
+    {
+        $incompleteProfiles = [
+            'empty string' => ['car_model' => '', 'car_color' => 'Red', 'car_number' => 'A001AA'],
+            'whitespace only' => ['car_model' => 'Lada', 'car_color' => '   ', 'car_number' => 'A001AA'],
+            'blank number' => ['car_model' => 'Lada', 'car_color' => 'Red', 'car_number' => "\t "],
+            'spaces everywhere' => ['car_model' => '  ', 'car_color' => ' ', 'car_number' => "\t"],
+        ];
+
+        foreach ($incompleteProfiles as $attributes) {
+            $driver = User::factory()->driver()->create(['is_online' => true]);
+            DriverProfile::factory()->create(['user_id' => $driver->id] + $attributes);
+            $order = Order::factory()->newOrder()->create(['driver_id' => null]);
+            $before = $this->orderRow($order);
+
+            $this->assertFalse($driver->fresh()->hasCompleteDriverProfile());
+
+            $this->actingAs($driver)
+                ->postEmptyJson("/api/orders/{$order->id}/accept")
+                ->assertStatus(409)
+                ->assertJsonPath('code', IncompleteDriverProfileException::CODE)
+                ->assertJsonPath('message', IncompleteDriverProfileException::forAcceptance()->getMessage());
+
+            $this->assertSame($before, $this->orderRow($order));
+            $this->assertNull($order->fresh()->driver_id);
+            $this->assertSame(OrderStatus::New, $order->fresh()->status);
+        }
+    }
+
+    public function test_complete_vehicle_profile_allows_acceptance_and_fills_vehicle_payload(): void
+    {
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => true]);
+        $profile = $driver->fresh()->driverProfile;
         $order = Order::factory()->newOrder()->create(['driver_id' => null]);
 
         $this->actingAs($driver)
             ->postEmptyJson("/api/orders/{$order->id}/accept")
             ->assertOk()
             ->assertJsonPath('status', 'accepted')
-            ->assertJsonPath('vehicle', null);
+            ->assertJsonPath('driver.id', $driver->id)
+            ->assertJsonPath('vehicle.car_model', $profile->car_model)
+            ->assertJsonPath('vehicle.car_color', $profile->car_color)
+            ->assertJsonPath('vehicle.car_number', $profile->car_number);
 
-        $withProfile = User::factory()->driver()->create(['is_online' => true]);
-        DriverProfile::factory()->create([
-            'user_id' => $withProfile->id,
-            'car_model' => 'Lada',
-            'car_color' => 'Red',
-            'car_number' => 'A001AA',
-        ]);
-        $second = Order::factory()->newOrder()->create(['driver_id' => null]);
-
-        $this->actingAs($withProfile)
-            ->postEmptyJson("/api/orders/{$second->id}/accept")
+        $this->actingAs($driver)
+            ->getJson('/api/orders/active')
             ->assertOk()
-            ->assertJsonPath('status', 'accepted')
-            ->assertJsonPath('vehicle.car_model', 'Lada');
+            ->assertJsonPath('order.id', $order->id)
+            ->assertJsonPath('order.vehicle.car_model', $profile->car_model)
+            ->assertJsonPath('order.vehicle.car_number', $profile->car_number);
 
         $this->assertSame($driver->id, $order->fresh()->driver_id);
-        $this->assertSame($withProfile->id, $second->fresh()->driver_id);
+        $this->assertSame(OrderStatus::Accepted, $order->fresh()->status);
     }
 
     public function test_offline_driver_gets_409_and_order_is_unchanged(): void
@@ -243,7 +289,7 @@ class OrderAcceptanceTest extends TestCase
     {
         $this->app['env'] = 'local';
 
-        $driver = User::factory()->driver()->create(['is_online' => true]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => true]);
         $order = Order::factory()->newOrder()->create(['driver_id' => null]);
         $before = $this->orderRow($order);
         $uri = "/api/orders/{$order->id}/accept";
@@ -288,7 +334,7 @@ class OrderAcceptanceTest extends TestCase
 
     public function test_broken_payloads_return_422_json_without_changes(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => true]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => true]);
         $order = Order::factory()->newOrder()->create(['driver_id' => null]);
         $before = $this->orderRow($order);
         $uri = "/api/orders/{$order->id}/accept";
@@ -321,7 +367,7 @@ class OrderAcceptanceTest extends TestCase
 
     public function test_json_arrays_are_rejected_but_json_objects_can_accept_order(): void
     {
-        $driver = User::factory()->driver()->create(['is_online' => true]);
+        $driver = User::factory()->driver()->withVehicleProfile()->create(['is_online' => true]);
         $order = Order::factory()->newOrder()->create(['driver_id' => null]);
         $before = $this->orderRow($order);
         $uri = "/api/orders/{$order->id}/accept";
