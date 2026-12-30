@@ -1,4 +1,20 @@
+import {
+    getLastPosition,
+    startGeolocationWatch,
+    subscribeGeolocationError,
+    subscribePosition,
+} from './geo.js';
+
 export const LOCATION_ENDPOINT = '/api/location';
+export const LOCATION_THROTTLE_MS = 5000;
+export const LOCATION_MARKER_ID = 'user-location';
+export const GEOLOCATION_UNAVAILABLE_MESSAGE =
+    'Geolocation is unavailable or not supported by this browser.';
+export const GEOLOCATION_DENIED_MESSAGE =
+    'Geolocation permission was denied. Enable location access to show your position.';
+export const GEOLOCATION_ERROR_MESSAGE = 'Unable to determine your current location.';
+
+let cleanupActiveTracking = null;
 
 export function getLocationCsrfToken(root = typeof document !== 'undefined' ? document : null) {
     if (!root || typeof root.querySelector !== 'function') {
@@ -41,16 +57,18 @@ export async function updateLocation(latitude, longitude, options = {}) {
         return { ok: false, status: 422, data: null };
     }
 
-    const fetchImpl = options.fetch || (typeof globalThis.fetch === 'function'
-        ? globalThis.fetch.bind(globalThis)
-        : null);
+    const fetchImpl = options.fetch
+        || options.fetchImpl
+        || (typeof globalThis.fetch === 'function'
+            ? globalThis.fetch.bind(globalThis)
+            : null);
 
     if (typeof fetchImpl !== 'function') {
         return { ok: false, status: 0, data: null };
     }
 
     const root = options.document || (typeof document !== 'undefined' ? document : null);
-    const token = options.csrfToken ?? getLocationCsrfToken(root);
+    const token = options.csrfToken ?? options.token ?? getLocationCsrfToken(root);
     const endpoint = options.endpoint || LOCATION_ENDPOINT;
 
     try {
@@ -79,6 +97,172 @@ export async function updateLocation(latitude, longitude, options = {}) {
     }
 }
 
+function getEventWindow(options = {}) {
+    if (Object.prototype.hasOwnProperty.call(options, 'window')) {
+        return options.window;
+    }
+
+    try {
+        if (typeof globalThis.window !== 'undefined' && globalThis.window !== null) {
+            return globalThis.window;
+        }
+    } catch {
+        return null;
+    }
+
+    return typeof globalThis !== 'undefined' ? globalThis : null;
+}
+
+function findLocationErrorElement(root) {
+    if (!root) {
+        return null;
+    }
+
+    if (typeof root.querySelector === 'function') {
+        try {
+            const direct = root.querySelector('[data-location-error]');
+
+            if (direct) {
+                return direct;
+            }
+        } catch {
+            // Fall through to other lookups.
+        }
+    }
+
+    if (typeof root.querySelectorAll === 'function') {
+        try {
+            const matches = Array.from(root.querySelectorAll('[data-location-error]'));
+
+            if (matches.length > 0) {
+                return matches[0];
+            }
+        } catch {
+            // Fall through to tracking target lookups.
+        }
+
+        try {
+            const tracks = Array.from(root.querySelectorAll('[data-location-track]'));
+
+            for (const track of tracks) {
+                if (track && typeof track.querySelector === 'function') {
+                    const nested = track.querySelector('[data-location-error]');
+
+                    if (nested) {
+                        return nested;
+                    }
+                }
+            }
+        } catch {
+            // Ignore lookup failures.
+        }
+    }
+
+    return null;
+}
+
+function createLocationErrorElement(root) {
+    const doc =
+        root && typeof root.createElement === 'function'
+            ? root
+            : root?.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
+
+    if (!doc || typeof doc.createElement !== 'function') {
+        return null;
+    }
+
+    const element = doc.createElement('p');
+    element.setAttribute?.('role', 'alert');
+    element.setAttribute?.('data-location-error', '');
+    element.setAttribute?.(
+        'class',
+        'rounded-card border border-taxi-danger/30 bg-red-50 px-4 py-3 text-sm text-red-900',
+    );
+    element.hidden = true;
+    element.textContent = '';
+
+    let host = null;
+
+    if (root && typeof root.querySelectorAll === 'function') {
+        try {
+            host = Array.from(root.querySelectorAll('[data-location-track]'))[0] ?? null;
+        } catch {
+            host = null;
+        }
+    }
+
+    if (!host) {
+        host = root?.body ?? (root && typeof root.appendChild === 'function' ? root : null);
+    }
+
+    if (host && typeof host.appendChild === 'function') {
+        try {
+            host.appendChild(element);
+        } catch {
+            // Leave the element detached when the DOM cannot accept it.
+        }
+    }
+
+    return element;
+}
+
+function getMapControllers(root, options = {}) {
+    const controllers = [];
+
+    const add = (controller) => {
+        if (
+            controller &&
+            typeof controller === 'object' &&
+            (typeof controller.addMarker === 'function' || typeof controller.updateMarker === 'function') &&
+            !controllers.includes(controller)
+        ) {
+            controllers.push(controller);
+        }
+    };
+
+    add(options.mapController);
+    add(options.controller);
+    add(options.map);
+
+    if (Array.isArray(options.mapControllers)) {
+        options.mapControllers.forEach(add);
+    }
+
+    if (Array.isArray(options.maps)) {
+        options.maps.forEach(add);
+    }
+
+    if (root && root.__taxiMapController) {
+        add(root.__taxiMapController);
+    }
+
+    if (root && typeof root.querySelectorAll === 'function') {
+        let elements = [];
+
+        try {
+            elements = Array.from(root.querySelectorAll('[data-taxi-map]'));
+        } catch {
+            elements = [];
+        }
+
+        elements.forEach((element) => {
+            if (element && element.__taxiMapController) {
+                add(element.__taxiMapController);
+            }
+        });
+    }
+
+    return controllers;
+}
+
+function geolocationErrorMessage(error) {
+    if (error && error.code === 1) {
+        return GEOLOCATION_DENIED_MESSAGE;
+    }
+
+    return GEOLOCATION_ERROR_MESSAGE;
+}
+
 export function initLocationTracking(root = typeof document !== 'undefined' ? document : null, options = {}) {
     if (!root || typeof root.querySelectorAll !== 'function') {
         return null;
@@ -90,16 +274,90 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
         return null;
     }
 
-    const geolocation = options.geolocation
-        || (typeof globalThis.navigator !== 'undefined' ? globalThis.navigator.geolocation : null);
+    if (typeof cleanupActiveTracking === 'function') {
+        cleanupActiveTracking();
+        cleanupActiveTracking = null;
+    }
+
+    const geolocation = Object.prototype.hasOwnProperty.call(options, 'geolocation')
+        ? options.geolocation
+        : (typeof globalThis.navigator !== 'undefined' && globalThis.navigator !== null
+            ? globalThis.navigator.geolocation
+            : null);
+
+    let errorElement = findLocationErrorElement(root);
+
+    const setError = (message) => {
+        if (!errorElement) {
+            errorElement = createLocationErrorElement(root);
+        }
+
+        if (!errorElement) {
+            return;
+        }
+
+        errorElement.textContent = message;
+        errorElement.hidden = message === '';
+        errorElement.setAttribute?.('role', 'alert');
+    };
+
+    let markerControllers = new WeakSet();
+
+    const applyPositionToMaps = (position) => {
+        if (!position) {
+            return;
+        }
+
+        const coords = [position.latitude, position.longitude];
+        const controllers = getMapControllers(root, options);
+
+        controllers.forEach((controller) => {
+            try {
+                let exists;
+
+                if (typeof controller.hasMarker === 'function') {
+                    exists = controller.hasMarker(LOCATION_MARKER_ID);
+                } else if (typeof controller.getMarker === 'function') {
+                    exists = Boolean(controller.getMarker(LOCATION_MARKER_ID));
+                } else {
+                    exists = markerControllers.has(controller);
+                }
+
+                if (exists && typeof controller.updateMarker === 'function') {
+                    controller.updateMarker(LOCATION_MARKER_ID, { coords });
+                    markerControllers.add(controller);
+                } else if (typeof controller.addMarker === 'function') {
+                    const addedId = controller.addMarker(LOCATION_MARKER_ID, {
+                        coords,
+                        properties: { hintContent: 'Your location' },
+                        options: { preset: 'islands#blueCircleDotIcon' },
+                    });
+
+                    if (addedId !== null) {
+                        markerControllers.add(controller);
+                    }
+                } else if (typeof controller.updateMarker === 'function') {
+                    controller.updateMarker(LOCATION_MARKER_ID, { coords });
+                }
+            } catch {
+                // A map failure must not prevent location updates.
+            }
+        });
+    };
+
+    const cachedPosition = getLastPosition();
+    if (cachedPosition) {
+        applyPositionToMaps(cachedPosition);
+    }
 
     if (!geolocation || typeof geolocation.watchPosition !== 'function') {
+        setError(GEOLOCATION_UNAVAILABLE_MESSAGE);
         return null;
     }
 
     const requestOptions = { ...options, document: root };
 
-    let lastSentAt = 0;
+    let lastAttemptAt = null;
     let inFlight = false;
     let pending = null;
     let timer = null;
@@ -109,48 +367,127 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
             return;
         }
 
-        const { latitude, longitude } = pending;
+        const payload = pending;
         pending = null;
         inFlight = true;
-        lastSentAt = Date.now();
+        lastAttemptAt = Date.now();
+
+        let result = { ok: false, status: 0, data: null };
 
         try {
-            await updateLocation(latitude, longitude, requestOptions);
+            result = await updateLocation(payload.latitude, payload.longitude, requestOptions);
         } finally {
             inFlight = false;
 
-            if (pending && !timer) {
-                const delay = Math.max(0, 1000 - (Date.now() - lastSentAt));
-                timer = setTimeout(() => {
-                    timer = null;
+            if (!result || !result.ok) {
+                lastAttemptAt = null;
+
+                if (pending && timer === null) {
                     void flush();
-                }, delay);
+                }
+            } else if (pending && timer === null) {
+                const delay = Math.max(0, LOCATION_THROTTLE_MS - (Date.now() - lastAttemptAt));
+
+                if (delay === 0) {
+                    void flush();
+                } else {
+                    timer = setTimeout(() => {
+                        timer = null;
+                        void flush();
+                    }, delay);
+                }
             }
         }
     };
 
-    return geolocation.watchPosition(
-        (position) => {
-            pending = {
-                latitude: position && position.coords ? position.coords.latitude : null,
-                longitude: position && position.coords ? position.coords.longitude : null,
-            };
+    const scheduleUpdate = (position) => {
+        pending = {
+            latitude: position.latitude,
+            longitude: position.longitude,
+        };
 
-            if (!inFlight && !timer && Date.now() - lastSentAt >= 1000) {
+        if (inFlight || timer !== null) {
+            return;
+        }
+
+        const delay = lastAttemptAt === null
+            ? 0
+            : Math.max(0, LOCATION_THROTTLE_MS - (Date.now() - lastAttemptAt));
+
+        if (delay === 0) {
+            void flush();
+        } else {
+            timer = setTimeout(() => {
+                timer = null;
                 void flush();
-            } else if (!timer) {
-                const delay = Math.max(0, 1000 - (Date.now() - lastSentAt));
-                timer = setTimeout(() => {
-                    timer = null;
-                    void flush();
-                }, delay);
+            }, delay);
+        }
+    };
+
+    const unsubscribePosition = subscribePosition((position) => {
+        setError('');
+        applyPositionToMaps(position);
+        scheduleUpdate(position);
+    });
+
+    const unsubscribeError = subscribeGeolocationError((error) => {
+        setError(geolocationErrorMessage(error));
+    });
+
+    const win = getEventWindow(options);
+    const onMapInitialized = () => {
+        const position = getLastPosition();
+
+        if (position) {
+            applyPositionToMaps(position);
+        }
+    };
+
+    let mapReadyTarget = null;
+    if (win && typeof win.addEventListener === 'function') {
+        mapReadyTarget = win;
+        try {
+            win.addEventListener('taxi:map:initialized', onMapInitialized);
+        } catch {
+            mapReadyTarget = null;
+        }
+    }
+
+    const cleanup = () => {
+        unsubscribePosition();
+        unsubscribeError();
+
+        if (mapReadyTarget) {
+            try {
+                mapReadyTarget.removeEventListener?.('taxi:map:initialized', onMapInitialized);
+            } catch {
+                // Ignore cleanup failures.
             }
-        },
-        undefined,
-        {
-            enableHighAccuracy: true,
-            maximumAge: 30000,
-            timeout: 30000,
-        },
-    );
+        }
+    };
+    cleanupActiveTracking = cleanup;
+
+    const watchId = startGeolocationWatch({
+        ...options,
+        geolocation,
+    });
+
+    if (watchId === null) {
+        cleanup();
+
+        if (cleanupActiveTracking === cleanup) {
+            cleanupActiveTracking = null;
+        }
+
+        setError(
+            options.geolocationErrorMessage
+                || (typeof geolocation.watchPosition === 'function'
+                    ? GEOLOCATION_ERROR_MESSAGE
+                    : GEOLOCATION_UNAVAILABLE_MESSAGE),
+        );
+
+        return null;
+    }
+
+    return watchId;
 }

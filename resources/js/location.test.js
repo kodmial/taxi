@@ -1,36 +1,215 @@
-import { describe, expect, it, vi } from 'vitest';
-import {
-    LOCATION_ENDPOINT,
-    getLocationCsrfToken,
-    initLocationTracking,
-    isValidLocation,
-    locationRequestHeaders,
-    updateLocation,
-} from './location.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-function createDocument(token) {
+class MemoryStorage {
+    constructor() {
+        this.store = new Map();
+    }
+
+    getItem(key) {
+        return this.store.has(key) ? this.store.get(key) : null;
+    }
+
+    setItem(key, value) {
+        this.store.set(String(key), String(value));
+    }
+}
+
+class FakeWindow {
+    constructor() {
+        this.listeners = new Map();
+        this.events = [];
+    }
+
+    addEventListener(type, listener) {
+        const list = this.listeners.get(type) || [];
+        list.push(listener);
+        this.listeners.set(type, list);
+    }
+
+    removeEventListener(type, listener) {
+        const list = this.listeners.get(type) || [];
+        this.listeners.set(
+            type,
+            list.filter((entry) => entry !== listener),
+        );
+    }
+
+    dispatchEvent(event) {
+        this.events.push(event);
+        const list = [...(this.listeners.get(event.type) || [])];
+        list.forEach((listener) => listener(event));
+
+        return true;
+    }
+}
+
+function createElement(tagName = 'div') {
     return {
+        tagName,
+        textContent: '',
+        hidden: false,
+        attributes: new Map(),
+        children: [],
+        setAttribute(name, value) {
+            this.attributes.set(name, String(value));
+        },
+        getAttribute(name) {
+            return this.attributes.has(name) ? this.attributes.get(name) : null;
+        },
+        appendChild(child) {
+            this.children.push(child);
+            return child;
+        },
+    };
+}
+
+function createDocument(options = {}) {
+    const token = Object.prototype.hasOwnProperty.call(options, 'token') ? options.token : 'token';
+    const errorElement = options.errorElement ?? true;
+    const maps = options.maps ?? [];
+    const error = errorElement
+        ? {
+              ...createElement('p'),
+              hidden: true,
+              setAttribute(name, value) {
+                  this.attributes.set(name, String(value));
+              },
+          }
+        : null;
+    const mapElements = maps.map((controller) => ({ __taxiMapController: controller }));
+    const track = createElement('div');
+    const doc = {
+        error,
+        track,
+        mapElements,
+        createElement,
         querySelector(selector) {
-            if (selector === 'meta[name="csrf-token"]' && token !== undefined) {
-                return { getAttribute: () => token };
+            if (selector === 'meta[name="csrf-token"]') {
+                return token === null || token === undefined ? null : { getAttribute: () => token };
+            }
+
+            if (selector === '[data-location-error]') {
+                return error;
             }
 
             return null;
         },
         querySelectorAll(selector) {
-            if (selector === '[data-location-track]' && token !== undefined) {
-                return [{}];
+            if (selector === '[data-location-track]') {
+                return token === null || token === undefined ? [] : [track];
+            }
+
+            if (selector === '[data-taxi-map]') {
+                return mapElements;
             }
 
             return [];
         },
     };
+
+    return { doc, error, track, mapElements };
 }
 
+function createMapController() {
+    const markers = new Map();
+    const added = [];
+    const updated = [];
+
+    return {
+        markers,
+        added,
+        updated,
+        hasMarker: (id) => markers.has(id),
+        getMarker: (id) => markers.get(id) || null,
+        addMarker: vi.fn((id, descriptor) => {
+            if (markers.has(id)) {
+                return null;
+            }
+
+            const marker = { id, coords: [...descriptor.coords] };
+            markers.set(id, marker);
+            added.push(marker);
+
+            return id;
+        }),
+        updateMarker: vi.fn((id, changes) => {
+            const marker = markers.get(id);
+
+            if (!marker) {
+                return false;
+            }
+
+            if (changes.coords) {
+                marker.coords = [...changes.coords];
+            }
+
+            updated.push({ id, coords: marker.coords });
+
+            return true;
+        }),
+    };
+}
+
+function createGeolocation() {
+    let successCallback = null;
+    let errorCallback = null;
+    let optionsPassed = null;
+    const geolocation = {
+        watchPosition: vi.fn((success, error, options) => {
+            successCallback = success;
+            errorCallback = error;
+            optionsPassed = options;
+
+            return 7;
+        }),
+        clearWatch: vi.fn(),
+    };
+
+    return {
+        geolocation,
+        emitPosition(latitude, longitude, accuracy = 10) {
+            successCallback?.({ coords: { latitude, longitude, accuracy } });
+        },
+        emitError(error) {
+            errorCallback?.(error);
+        },
+        get options() {
+            return optionsPassed;
+        },
+    };
+}
+
+function response(status, body = {}) {
+    return {
+        ok: status >= 200 && status < 300,
+        status,
+        json: vi.fn().mockResolvedValue(body),
+    };
+}
+
+async function loadLocation() {
+    vi.resetModules();
+
+    return import('./location.js');
+}
+
+async function flushPromises() {
+    await Promise.resolve();
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
+
 describe('location fetch helpers', () => {
-    it('reads the csrf token from the layout meta tag and builds JSON headers', () => {
-        expect(getLocationCsrfToken(createDocument('token-123'))).toBe('token-123');
-        expect(getLocationCsrfToken(createDocument())).toBe('');
+    it('reads the csrf token from the layout meta tag and builds JSON headers', async () => {
+        const { getLocationCsrfToken, locationRequestHeaders } = await loadLocation();
+
+        expect(getLocationCsrfToken(createDocument({ token: 'token-123' }).doc)).toBe('token-123');
+        expect(getLocationCsrfToken(createDocument({ token: null }).doc)).toBe('');
         expect(getLocationCsrfToken(null)).toBe('');
 
         expect(locationRequestHeaders('token-123')).toEqual({
@@ -45,7 +224,9 @@ describe('location fetch helpers', () => {
         });
     });
 
-    it('validates coordinate ranges and numeric types', () => {
+    it('validates coordinate ranges and numeric types', async () => {
+        const { isValidLocation } = await loadLocation();
+
         expect(isValidLocation(-90, -180)).toBe(true);
         expect(isValidLocation(90, 180)).toBe(true);
         expect(isValidLocation(55.7558, 37.6173)).toBe(true);
@@ -58,6 +239,7 @@ describe('location fetch helpers', () => {
     });
 
     it('sends a PUT request with JSON body, csrf token and credentials', async () => {
+        const { LOCATION_ENDPOINT, updateLocation } = await loadLocation();
         const fetch = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
@@ -66,7 +248,7 @@ describe('location fetch helpers', () => {
 
         const result = await updateLocation(55.7558, 37.6173, {
             fetch,
-            document: createDocument('csrf-value'),
+            document: createDocument({ token: 'csrf-value' }).doc,
         });
 
         expect(fetch).toHaveBeenCalledWith(LOCATION_ENDPOINT, {
@@ -87,6 +269,7 @@ describe('location fetch helpers', () => {
     });
 
     it('supports explicit csrf token, custom endpoint and non-json responses', async () => {
+        const { updateLocation } = await loadLocation();
         const fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 422,
@@ -102,12 +285,17 @@ describe('location fetch helpers', () => {
         });
 
         expect(fetch).toHaveBeenCalledWith('/custom-location', expect.objectContaining({
-            headers: expect.objectContaining({ 'X-CSRF-TOKEN': 'explicit-token' }),
+            method: 'PUT',
+            headers: expect.objectContaining({
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': 'explicit-token',
+            }),
         }));
         expect(result).toEqual({ ok: false, status: 422, data: null });
     });
 
     it('rejects invalid coordinates and unavailable or failing fetch implementations', async () => {
+        const { updateLocation } = await loadLocation();
         const fetch = vi.fn();
 
         await expect(updateLocation(91, 0, { fetch })).resolves.toEqual({
@@ -130,50 +318,280 @@ describe('location fetch helpers', () => {
             data: null,
         });
     });
+});
 
-    it('watches browser geolocation only when a tracking marker is present', async () => {
+describe('location tracking integration', () => {
+    function setup({ maps = [createMapController()], errorElement = true } = {}) {
+        const storage = new MemoryStorage();
+        const win = new FakeWindow();
+        vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const page = createDocument({ token: 'csrf-token', errorElement, maps });
+        const geo = createGeolocation();
+        const fetch = vi.fn().mockResolvedValue(response(200, {}));
+
+        return { page, geo, fetch, win, storage };
+    }
+
+    it('watches geolocation only when a tracking marker is present', async () => {
+        const { initLocationTracking } = await loadLocation();
+        const { doc } = createDocument({ token: null });
         const geolocation = {
-            watchPosition: vi.fn((success) => {
-                success({ coords: { latitude: 55.7, longitude: 37.6 } });
-                return 7;
-            }),
+            watchPosition: vi.fn(),
+            clearWatch: vi.fn(),
         };
 
-        expect(initLocationTracking(createDocument(), { geolocation })).toBeNull();
+        expect(initLocationTracking(doc, { geolocation })).toBeNull();
         expect(initLocationTracking(null, { geolocation })).toBeNull();
+        expect(geolocation.watchPosition).not.toHaveBeenCalled();
+    });
 
-        const fetch = vi.fn().mockResolvedValue({
-            ok: true,
-            status: 200,
-            json: async () => ({}),
-        });
-        const watchId = initLocationTracking(createDocument('token'), {
-            geolocation,
+    it('updates the map marker and sends the first location immediately with PUT headers', async () => {
+        const { LOCATION_ENDPOINT, LOCATION_MARKER_ID, initLocationTracking } = await loadLocation();
+        const controller = createMapController();
+        const { page, geo, fetch } = setup({ maps: [controller] });
+
+        const watchId = initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
             fetch,
         });
 
         expect(watchId).toBe(7);
-        expect(geolocation.watchPosition).toHaveBeenCalledWith(
+        expect(geo.geolocation.watchPosition).toHaveBeenCalledTimes(1);
+        expect(geo.geolocation.watchPosition).toHaveBeenCalledWith(
             expect.any(Function),
-            undefined,
+            expect.any(Function),
             {
                 enableHighAccuracy: true,
                 maximumAge: 30000,
                 timeout: 30000,
             },
         );
-        expect(fetch).toHaveBeenCalledWith(LOCATION_ENDPOINT, expect.objectContaining({
+        expect(geo.options).toEqual({
+            enableHighAccuracy: true,
+            maximumAge: 30000,
+            timeout: 30000,
+        });
+
+        geo.emitPosition(55.7, 37.6);
+
+        expect(fetch).toHaveBeenCalledWith(LOCATION_ENDPOINT, {
             method: 'PUT',
-            headers: expect.objectContaining({ 'X-CSRF-TOKEN': 'token' }),
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': 'csrf-token',
+            },
             body: JSON.stringify({ latitude: 55.7, longitude: 37.6 }),
-        }));
-        await Promise.resolve();
+            credentials: 'same-origin',
+        });
+        expect(controller.addMarker).toHaveBeenCalledWith(
+            LOCATION_MARKER_ID,
+            expect.objectContaining({ coords: [55.7, 37.6] }),
+        );
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.7, 37.6]);
+        expect(page.error.hidden).toBe(true);
+
+        await flushPromises();
     });
 
-    it('returns null when geolocation is unavailable', () => {
-        expect(initLocationTracking(createDocument('token'), { geolocation: null })).toBeNull();
-        expect(initLocationTracking(createDocument('token'), {
+    it('throttles updates to one request per five seconds while still updating the marker', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-05-01T10:00:00.000Z'));
+        const { LOCATION_MARKER_ID, initLocationTracking } = await loadLocation();
+        const controller = createMapController();
+        const { page, geo, fetch } = setup({ maps: [controller] });
+        const fetchMock = vi.fn().mockResolvedValue(response(200, {}));
+        fetch.mockImplementation(fetchMock);
+
+        initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        geo.emitPosition(10, 20);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([10, 20]);
+
+        await vi.advanceTimersByTimeAsync(4000);
+        geo.emitPosition(11, 21);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([11, 21]);
+
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls[1][1].body).toBe(
+            JSON.stringify({ latitude: 11, longitude: 21 }),
+        );
+
+        geo.emitPosition(12, 22);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([12, 22]);
+    });
+
+    it('keeps the marker and retries on the next position after failed PUT responses and network errors', async () => {
+        const { LOCATION_MARKER_ID, initLocationTracking } = await loadLocation();
+        const controller = createMapController();
+        const { page, geo } = setup({ maps: [controller] });
+        const fetch = vi.fn()
+            .mockResolvedValueOnce(response(401, { message: 'Unauthenticated.' }))
+            .mockResolvedValueOnce(response(419, { message: 'CSRF token mismatch.' }))
+            .mockResolvedValueOnce(response(422, { message: 'Invalid data.' }))
+            .mockResolvedValueOnce(response(500, { message: 'Server error.' }))
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValue(response(200, {}));
+
+        initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        const failures = [
+            [55.1, 37.1],
+            [55.2, 37.2],
+            [55.3, 37.3],
+            [55.4, 37.4],
+            [55.5, 37.5],
+        ];
+
+        let expectedCalls = 0;
+
+        for (const [latitude, longitude] of failures) {
+            geo.emitPosition(latitude, longitude);
+            expectedCalls += 1;
+            await flushPromises();
+
+            expect(fetch).toHaveBeenCalledTimes(expectedCalls);
+            expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([latitude, longitude]);
+        }
+
+        geo.emitPosition(55.6, 37.6);
+        await flushPromises();
+
+        expect(fetch).toHaveBeenCalledTimes(6);
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.6, 37.6]);
+
+        geo.emitPosition(55.7, 37.7);
+        await flushPromises();
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.7, 37.7]);
+    });
+
+    it('shows a geolocation error, keeps the map usable and hides the error after a position arrives', async () => {
+        const {
+            GEOLOCATION_DENIED_MESSAGE,
+            LOCATION_MARKER_ID,
+            initLocationTracking,
+        } = await loadLocation();
+        const controller = createMapController();
+        const { page, geo, fetch } = setup({ maps: [controller] });
+
+        initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        geo.emitError({ code: 1, message: 'Permission denied' });
+
+        expect(page.error.hidden).toBe(false);
+        expect(page.error.textContent).toBe(GEOLOCATION_DENIED_MESSAGE);
+        expect(page.error.getAttribute('role')).toBe('alert');
+        expect(page.mapElements[0].__taxiMapController).toBe(controller);
+
+        geo.emitPosition(55, 37);
+        expect(page.error.hidden).toBe(true);
+        expect(page.error.textContent).toBe('');
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([55, 37]);
+
+        await flushPromises();
+    });
+
+    it('shows an unavailable message when geolocation is missing and keeps the map working', async () => {
+        const { GEOLOCATION_UNAVAILABLE_MESSAGE, initLocationTracking } = await loadLocation();
+        const controller = createMapController();
+        const { page, fetch, win } = setup({ maps: [controller] });
+
+        expect(initLocationTracking(page.doc, { geolocation: null, fetch })).toBeNull();
+        expect(initLocationTracking(page.doc, {
             geolocation: { watchPosition: 'not-a-function' },
+            fetch,
         })).toBeNull();
+
+        expect(page.error.hidden).toBe(false);
+        expect(page.error.textContent).toBe(GEOLOCATION_UNAVAILABLE_MESSAGE);
+        expect(page.mapElements[0].__taxiMapController).toBe(controller);
+        expect(fetch).not.toHaveBeenCalled();
+        expect(win.listeners.get('pagehide') || []).toHaveLength(0);
+    });
+
+    it('stops watchPosition on page leave and ignores stale callbacks', async () => {
+        const { initLocationTracking } = await loadLocation();
+        const controller = createMapController();
+        const { page, geo, fetch, win } = setup({ maps: [controller] });
+
+        initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        win.dispatchEvent({ type: 'pagehide' });
+
+        expect(geo.geolocation.clearWatch).toHaveBeenCalledWith(7);
+        expect(win.listeners.get('pagehide')).toHaveLength(0);
+        expect(win.listeners.get('beforeunload')).toHaveLength(0);
+
+        geo.emitPosition(55, 37);
+        expect(fetch).not.toHaveBeenCalled();
+        expect(controller.addMarker).not.toHaveBeenCalled();
+    });
+
+    it('paints a restored position and applies it when the map initializes later', async () => {
+        const storage = new MemoryStorage();
+        storage.setItem('taxi.geo.last', JSON.stringify({
+            latitude: 59.93,
+            longitude: 30.33,
+            accuracy: null,
+            updatedAt: '2026-05-01T10:11:12.000Z',
+        }));
+        const win = new FakeWindow();
+        vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const controller = createMapController();
+        const page = createDocument({ token: 'csrf-token', maps: [] });
+        const geo = createGeolocation();
+        const fetch = vi.fn().mockResolvedValue(response(200, {}));
+        const { LOCATION_MARKER_ID, initLocationTracking } = await loadLocation();
+
+        initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        page.mapElements.push({ __taxiMapController: controller });
+        win.dispatchEvent({ type: 'taxi:map:initialized' });
+
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([59.93, 30.33]);
+    });
+
+    it('creates an error element when the page does not provide one', async () => {
+        const { GEOLOCATION_DENIED_MESSAGE, initLocationTracking } = await loadLocation();
+        const controller = createMapController();
+        const { page, geo, fetch } = setup({ maps: [controller], errorElement: false });
+
+        initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        geo.emitError({ code: 1 });
+        const created = page.track.children.find((child) => child.getAttribute('data-location-error') !== null);
+
+        expect(created).toBeDefined();
+        expect(created.textContent).toBe(GEOLOCATION_DENIED_MESSAGE);
+        expect(created.hidden).toBe(false);
     });
 });
