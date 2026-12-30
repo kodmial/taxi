@@ -40,6 +40,9 @@ Route::middleware(['auth', 'role:client'])->prefix('client')->name('client.')->g
 Route::middleware(['auth', 'role:driver'])->get('/api/orders/available', [AvailableOrdersController::class, 'index'])
     ->name('orders.available');
 
+Route::middleware(['auth', 'role:driver'])->post('/api/orders/{order}/accept', [OrderController::class, 'accept'])
+    ->name('orders.accept');
+
 Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.')->group(function () {
     Route::post('/online', [DriverOnlineController::class, 'goOnline'])->name('online');
     Route::post('/offline', [DriverOnlineController::class, 'goOffline'])->name('offline');

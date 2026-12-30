@@ -7,11 +7,15 @@ use App\Http\Requests\StoreOrderRequest;
 use App\Models\Order;
 use App\Models\User;
 use App\Models\UserLocation;
+use App\Services\OrderAcceptanceService;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use JsonException;
+use stdClass;
 
 class OrderController extends Controller
 {
@@ -51,6 +55,62 @@ class OrderController extends Controller
         $order->load(['driver.driverProfile', 'driver.location', 'client.location']);
 
         return response()->json($this->orderPayload($order, $client), 201);
+    }
+
+    /**
+     * Atomically accept a new order for the authenticated online driver.
+     */
+    public function accept(
+        Request $request,
+        Order $order,
+        OrderAcceptanceService $acceptance,
+    ): JsonResponse {
+        $this->validateAcceptPayload($request);
+
+        /** @var User $driver */
+        $driver = $request->user();
+
+        $accepted = $acceptance->accept($order, $driver);
+
+        $accepted->load(['driver.driverProfile', 'driver.location', 'client.location']);
+
+        return response()->json($this->orderPayload($accepted, $driver));
+    }
+
+    /**
+     * Reject malformed JSON bodies while accepting simple JSON objects and empty bodies.
+     */
+    private function validateAcceptPayload(Request $request): void
+    {
+        $raw = $request->getContent();
+        $trimmed = ltrim($raw);
+        $contentType = strtolower((string) $request->header('Content-Type', ''));
+        $isJsonContentType = str_contains($contentType, '/json') || str_contains($contentType, '+json');
+        $looksLikeJson = str_starts_with($trimmed, '{') || str_starts_with($trimmed, '[');
+
+        if ($trimmed === '' || (! $isJsonContentType && ! $looksLikeJson)) {
+            return;
+        }
+
+        try {
+            $decoded = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            $this->invalidAcceptPayload(__('The request payload must be valid JSON.'));
+        }
+
+        if (! $decoded instanceof stdClass && $decoded !== []) {
+            $this->invalidAcceptPayload(__('The request payload must be a JSON object.'));
+        }
+    }
+
+    /**
+     * Return a validation error for an invalid acceptance payload.
+     */
+    private function invalidAcceptPayload(string $message): never
+    {
+        throw ValidationException::withMessages([
+            'payload' => [$message],
+        ]);
     }
 
     /**
