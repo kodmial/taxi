@@ -34,6 +34,15 @@ class OrderCancellationController extends Controller
         $cancelled = $this->cancellations->cancel($order, $actor);
 
         if ($this->wantsJson($request)) {
+            // CANCEL-01: the driver endpoint returns the exact contract the
+            // driver cabinet JS relies on, including the post-cancel redirect.
+            if ($request->routeIs('driver.orders.cancel')) {
+                return response()->json([
+                    'status' => $cancelled->status->value,
+                    'redirect' => $actor->homePath(),
+                ]);
+            }
+
             return response()->json([
                 'order' => [
                     'id' => (int) $cancelled->getKey(),

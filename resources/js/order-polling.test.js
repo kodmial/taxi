@@ -735,6 +735,45 @@ describe('order polling lifecycle', () => {
         expect(scheduler.pendingCount()).toBe(0);
     });
 
+    it('clears the rendered state and markers without stopping the poller', async () => {
+        const { page, controller, scheduler, poller } = createPollerHarness([
+            { order: fullOrder({ client_location: { latitude: 55.7, longitude: 37.6 } }) },
+        ]);
+
+        poller.start();
+        await scheduler.runNext();
+
+        expect(page.status.textContent).toBe('accepted');
+        expect(page.details.hidden).toBe(false);
+        expect(page.cancelForm.hidden).toBe(false);
+        expect(page.orderPanel.getAttribute('data-order-state')).toBe('active');
+        expect(controller.markers.has(ORDER_MARKER_CLIENT_ID)).toBe(true);
+        expect(controller.markers.has(ORDER_MARKER_DRIVER_ID)).toBe(true);
+
+        expect(poller.clear()).toBe(poller);
+
+        expect(page.status.textContent).toBe('');
+        expect(page.details.hidden).toBe(true);
+        expect(page.empty.hidden).toBe(false);
+        expect(page.cancelForm.hidden).toBe(true);
+        expect(page.cancelButton.disabled).toBe(true);
+        expect(page.orderPanel.getAttribute('data-order-state')).toBe('empty');
+        expect(page.orderPanel.getAttribute('data-order-id')).toBe('');
+        expect(controller.markers.has(ORDER_MARKER_CLIENT_ID)).toBe(false);
+        expect(controller.markers.has(ORDER_MARKER_DRIVER_ID)).toBe(false);
+        expect(poller.refresh()).toBeNull();
+
+        // clear() itself leaves the polling loop alone; stop() ends it.
+        expect(poller.isRunning()).toBe(true);
+        expect(poller.getState()).toBe('active');
+
+        poller.stop({ reason: 'cancelled', finalState: 'stopped' });
+
+        expect(poller.isRunning()).toBe(false);
+        expect(page.panel.getAttribute('data-order-poll-state')).toBe('stopped');
+        expect(scheduler.pendingCount()).toBe(0);
+    });
+
     it('updates markers when the driver and client locations change between responses', async () => {
         const { controller, scheduler, poller } = createPollerHarness([
             {
