@@ -380,6 +380,47 @@ class OrderCancellationTest extends TestCase
         }
     }
 
+    public function test_json_cancellation_accepts_xsrf_cookie_header_and_rejects_plain_meta_token(): void
+    {
+        $this->app['env'] = 'local';
+
+        foreach ([
+            ['/client/orders/%d/cancel', 'client', 'driver'],
+            ['/driver/orders/%d/cancel', 'driver', 'client'],
+        ] as [$pattern, $actorRole, $otherRole]) {
+            $actor = User::factory()->{$actorRole}()->create();
+            $other = User::factory()->{$otherRole}()->create();
+            $client = $actorRole === 'client' ? $actor : $other;
+            $driver = $actorRole === 'driver' ? $actor : $other;
+            $order = Order::factory()->accepted()->for($client, 'client')->for($driver, 'driver')->create();
+            $uri = sprintf($pattern, $order->id);
+            $token = "cancel-xsrf-token-{$actorRole}";
+
+            $pageResponse = $this->actingAs($actor)
+                ->withSession(['_token' => $token])
+                ->get('/');
+            $xsrfCookie = $pageResponse->getCookie('XSRF-TOKEN', false);
+            $this->assertNotNull($xsrfCookie);
+            $encryptedXsrfToken = $xsrfCookie->getValue();
+
+            $this->actingAs($actor)
+                ->withSession(['_token' => $token])
+                ->postEmptyJson($uri, ['X-XSRF-TOKEN' => $token])
+                ->assertStatus(419)
+                ->assertHeader('Content-Type', 'application/json');
+
+            $this->assertSame(OrderStatus::Accepted, $order->fresh()->status);
+
+            $this->actingAs($actor)
+                ->withSession(['_token' => $token])
+                ->postEmptyJson($uri, ['X-XSRF-TOKEN' => $encryptedXsrfToken])
+                ->assertOk()
+                ->assertJsonPath('order.status', 'cancelled');
+
+            $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
+        }
+    }
+
     public function test_cancellation_releases_active_limit_and_allows_new_orders_and_driver_assignment(): void
     {
         $client = User::factory()->client()->create();

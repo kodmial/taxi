@@ -74,8 +74,10 @@ middleware:
 - `POST /client/orders/{order}/cancel` — client cancels their own order.
 - `POST /driver/orders/{order}/cancel` — driver cancels their assigned order.
 
-JSON clients send `Accept: application/json` and a CSRF token from
-`<meta name="csrf-token">` via `X-CSRF-TOKEN` (or `X-XSRF-TOKEN`). A successful
+JSON clients send `Accept: application/json` and a CSRF token via
+`X-CSRF-TOKEN`, using the plain `<meta name="csrf-token">` value. Alternatively,
+`X-XSRF-TOKEN` must be the URL-decoded value of Laravel's encrypted
+`XSRF-TOKEN` cookie; the plain meta token is not accepted in that header. A successful
 JSON cancellation returns `200` with `{"order": {"id": ..., "status": "cancelled"}, "status": "cancelled"}`
 and HTML requests redirect to the actor's home (`/client` or `/driver`).
 Status codes follow one matrix: `401` for guests, `403` for a foreign order or
