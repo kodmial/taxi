@@ -187,7 +187,9 @@ installed. This keeps the check wired into existing CI commands without editing
 
 A manual workflow runs the whole Laravel app with a production Vite build and a
 public HTTPS URL so it can be opened from a phone or installed as a PWA. It uses
-GitHub Actions only: no VPS, SSH server access, GHCR, Render, or repository secrets.
+GitHub Actions only: no VPS, SSH server access, GHCR, or Render. The optional
+`YANDEX_MAPS_API_KEY` repository secret supplies the browser map key without
+being printed in workflow logs.
 
 1. Open the repository on GitHub, go to **Actions**, select **Temporary test hosting**, and click **Run workflow**.
 2. Optionally set `duration_hours` (integer from `1` to `5`, default `4`). The job has a 350-minute timeout, leaving margin under the six-hour GitHub Actions limit.
@@ -203,9 +205,11 @@ or non-browser User-Agent workarounds; the hosting workflow also verifies
 `/` with that mobile User-Agent and requires the application shell.
 The SQLite database is created inside the job and is discarded during cleanup,
 so data is ephemeral and not shared between runs. This is a test/demo
-environment, not production. `APP_URL` and `ASSET_URL` are set dynamically to
-the tunnel origin, and `TRUSTED_PROXIES=127.0.0.1` lets Laravel honor the
-tunnel's forwarded protocol for the local tunnel client.
+environment, not production. `APP_URL` is set dynamically to the tunnel origin,
+while the Vite build is published under `build/` on the orphan `assets-build`
+branch and `ASSET_URL` points to the fast jsDelivr CDN at that branch, so large
+assets do not travel through the throttled quick tunnel. `TRUSTED_PROXIES=127.0.0.1`
+lets Laravel honor the tunnel's forwarded protocol for the local tunnel client.
 
 ## Service worker and offline page (PWA-04)
 
@@ -220,7 +224,7 @@ excluded), when the meta flag is `1`, and when `navigator.serviceWorker` exists.
 Registration uses no explicit scope, so the scope is the origin root `/`.
 `/login` and `/register` do not register a service worker.
 
-The worker caches only `/build/assets/*` (versioned, cache-first) and the static
+The worker caches only same-origin `/build/assets/*` (versioned, cache-first) and the static
 public `/offline.html` fallback. Online navigations always use the network;
 failed offline navigations return only `/offline.html`. HTML responses, `/api/*`,
 auth responses, redirects, non-200 responses and non-GET requests are never

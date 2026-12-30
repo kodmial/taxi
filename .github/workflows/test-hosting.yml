@@ -25,7 +25,7 @@ on:
         value: ${{ jobs.host.outputs.base_url }}
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: test-hosting-${{ github.ref }}
@@ -48,6 +48,8 @@ jobs:
       QUEUE_CONNECTION: sync
       TRUSTED_PROXIES: 127.0.0.1
       MOBILE_USER_AGENT: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
+      YANDEX_MAPS_API_KEY: ${{ secrets.YANDEX_MAPS_API_KEY }}
+      ASSET_URL: https://cdn.jsdelivr.net/gh/${{ github.repository }}@assets-build
     steps:
       - name: Validate duration input
         id: duration
@@ -90,6 +92,50 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+      - name: Publish frontend assets to CDN branch
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          assets_dir="$RUNNER_TEMP/assets-build"
+          rm -rf "$assets_dir"
+          mkdir -p "$assets_dir/build"
+          cp -a public/build/. "$assets_dir/build/"
+          if [ ! -f "$assets_dir/build/manifest.json" ]; then
+            echo "Missing public/build/manifest.json after frontend build" >&2
+            exit 1
+          fi
+          cd "$assets_dir"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan assets-build
+          git add -A
+          git commit -q -m "Publish frontend assets for ${GITHUB_SHA}"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/assets-build
+          js_file=$(node -e 'const m = require("./build/manifest.json"); process.stdout.write(m["resources/js/app.js"]?.file ?? "");')
+          if [ -z "$js_file" ]; then
+            echo "Unable to resolve the main JavaScript asset from build/manifest.json" >&2
+            exit 1
+          fi
+          js_url="${ASSET_URL}/build/${js_file}"
+          ready=false
+          for _ in $(seq 1 30); do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$js_url" || true)
+            if [ "$status" = "200" ]; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != "true" ]; then
+            echo "CDN did not serve $js_url with HTTP 200 (last HTTP $status)" >&2
+            exit 1
+          fi
+          echo "Published frontend assets for $GITHUB_SHA to assets-build"
+          echo "CDN asset: $js_url"
 
       - name: Generate APP_KEY if missing
         shell: bash
@@ -146,7 +192,6 @@ jobs:
           fi
           echo "base_url=$url" >> "$GITHUB_OUTPUT"
           echo "APP_URL=$url" >> "$GITHUB_ENV"
-          echo "ASSET_URL=$url" >> "$GITHUB_ENV"
           echo "Tunnel URL: $url"
 
       - name: Start Laravel application

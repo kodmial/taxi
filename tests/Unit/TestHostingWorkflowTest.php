@@ -37,7 +37,7 @@ class TestHostingWorkflowTest extends TestCase
 
         $this->assertMatchesRegularExpression('/^name: Temporary test hosting$/m', $workflow);
         $this->assertMatchesRegularExpression('/^on:\n  workflow_dispatch:/m', $workflow);
-        $this->assertMatchesRegularExpression('/^permissions:\n  contents: read$/m', $workflow);
+        $this->assertMatchesRegularExpression('/^permissions:\n  contents: write$/m', $workflow);
         $this->assertMatchesRegularExpression('/^jobs:\n  host:\n/m', $workflow);
         $this->assertMatchesRegularExpression('/^    runs-on: ubuntu-latest$/m', $workflow);
         $this->assertMatchesRegularExpression('/^    timeout-minutes: 350$/m', $workflow);
@@ -52,6 +52,7 @@ class TestHostingWorkflowTest extends TestCase
             'Install PHP dependencies',
             'Install Node dependencies',
             'Build frontend',
+            'Publish frontend assets to CDN branch',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
             'Start Cloudflare quick tunnel',
@@ -98,6 +99,7 @@ class TestHostingWorkflowTest extends TestCase
             'Install PHP dependencies',
             'Install Node dependencies',
             'Build frontend',
+            'Publish frontend assets to CDN branch',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
             'Start Cloudflare quick tunnel',
@@ -151,6 +153,8 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('touch "$GITHUB_WORKSPACE/database/database.sqlite"', $workflow);
         $this->assertStringContainsString('php artisan migrate --force', $workflow);
         $this->assertStringContainsString('APP_KEY=base64:$(openssl rand -base64 32)', $workflow);
+        $this->assertStringContainsString('YANDEX_MAPS_API_KEY: ${{ secrets.YANDEX_MAPS_API_KEY }}', $workflow);
+        $this->assertStringContainsString('ASSET_URL: https://cdn.jsdelivr.net/gh/${{ github.repository }}@assets-build', $workflow);
         $this->assertStringContainsString('php artisan serve --host=127.0.0.1 --port=8000', $workflow);
         $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', $workflow);
         $this->assertStringContainsString('"$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate', $workflow);
@@ -159,7 +163,22 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('Cloudflare tunnel exited before publishing a public URL', $workflow);
         $this->assertStringNotContainsString('pinggy', strtolower($workflow));
         $this->assertStringContainsString('echo "APP_URL=$url" >> "$GITHUB_ENV"', $workflow);
-        $this->assertStringContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);
+        $this->assertStringNotContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);
+    }
+
+    public function test_workflow_publishes_frontend_build_to_cdn_branch(): void
+    {
+        $workflow = $this->read('.github/workflows/test-hosting.yml');
+        $steps = $this->workflowSteps($workflow);
+        $publish = $steps['Publish frontend assets to CDN branch'];
+
+        $this->assertStringContainsString('cp -a public/build/. "$assets_dir/build/"', $publish);
+        $this->assertStringContainsString('manifest.json', $publish);
+        $this->assertStringContainsString('git checkout -q --orphan assets-build', $publish);
+        $this->assertStringContainsString('HEAD:refs/heads/assets-build', $publish);
+        $this->assertStringContainsString('x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git', $publish);
+        $this->assertStringContainsString('cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}', $workflow);
+        $this->assertStringContainsString('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', $publish);
     }
 
     public function test_workflow_verifies_public_health_and_root_before_and_during_hold(): void
@@ -214,7 +233,8 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('rm -f "$GITHUB_WORKSPACE/database/database.sqlite"', $workflow);
         $this->assertStringContainsString('rm -rf .test-hosting', $workflow);
         $this->assertStringNotContainsString('render', strtolower($workflow));
-        $this->assertStringNotContainsString('secrets.', $workflow);
+        $this->assertStringNotContainsString('echo "$YANDEX_MAPS_API_KEY"', $workflow);
+        $this->assertStringNotContainsString('echo "${YANDEX_MAPS_API_KEY}"', $workflow);
     }
 
     public function test_application_supports_public_asset_url_and_trusted_local_proxy(): void
