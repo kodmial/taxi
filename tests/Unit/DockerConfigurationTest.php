@@ -49,6 +49,9 @@ class DockerConfigurationTest extends TestCase
         $this->assertStringContainsString('PORT="${PORT:-8000}"', $entrypoint);
         $this->assertStringContainsString('DB_DATABASE="${DB_DATABASE:-/var/lib/taxi/database.sqlite}"', $entrypoint);
         $this->assertStringContainsString('mkdir -p "$(dirname "$DB_DATABASE")"', $entrypoint);
+        foreach (['storage/app/private', 'storage/app/public', 'storage/framework/cache/data', 'storage/framework/cache/locks', 'storage/framework/sessions', 'storage/framework/views', 'storage/logs'] as $directory) {
+            $this->assertStringContainsString($directory, $entrypoint);
+        }
         $this->assertStringContainsString('touch "$DB_DATABASE"', $entrypoint);
         $this->assertStringContainsString('php artisan migrate --force', $entrypoint);
         $this->assertStringContainsString('php artisan config:cache', $entrypoint);

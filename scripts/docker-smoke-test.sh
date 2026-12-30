@@ -34,6 +34,8 @@ wait_for_health() {
         sleep 1
     done
     echo "Timed out waiting for GET /health = 200 (last HTTP $status)" >&2
+    cat "$HEALTH_FILE" >&2 || true
+    echo >&2
     docker logs "$CONTAINER" >&2 || true
     return 1
 }
