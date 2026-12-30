@@ -1,6 +1,7 @@
 import { initDriverOnlineForms } from './driver-online.js';
 import { initDriverProfileForms } from './driver-profile.js';
 import { initLocationTracking } from './location.js';
+import { initOrderPolling } from './order-polling.js';
 import { initMapElements } from './yandex-maps.js';
 
 const sheetSelector = '[data-sheet]';
@@ -161,4 +162,7 @@ document.querySelectorAll(sheetSelector).forEach((sheet) => {
 initDriverOnlineForms(document);
 initDriverProfileForms(document);
 initLocationTracking(document);
-void initMapElements(document);
+const orderPoller = initOrderPolling(document);
+void initMapElements(document).then(() => {
+    orderPoller?.refresh();
+});
