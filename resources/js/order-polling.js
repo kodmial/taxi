@@ -684,6 +684,14 @@ export function createOrderPoller(options = {}) {
             return poller;
         },
         stop,
+        clear() {
+            failureCount = 0;
+            showOrderError(renderRoot, '');
+            updateOrder(null);
+            hasSnapshot = false;
+
+            return poller;
+        },
         pollNow() {
             if (stopped) {
                 return Promise.resolve(null);

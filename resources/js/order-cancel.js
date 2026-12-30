@@ -1,11 +1,16 @@
 import { redirectToClientHome } from './client-home.js';
+import { redirectToDriverHome } from './driver-home.js';
 import { readCsrfToken, redirectToLogin } from './driver-online.js';
+import { renderOrderPanel } from './order-polling.js';
 
 export const ORDER_CANCEL_ENDPOINT_PREFIX = '/client/orders/';
+export const ORDER_CANCEL_DRIVER_ENDPOINT_PREFIX = '/driver/orders/';
 export const ORDER_CANCEL_CONFIRM_MESSAGE = 'Cancel this order?';
 export const ORDER_CANCEL_DEFAULT_HOME_PATH = '/client';
+export const ORDER_CANCEL_DRIVER_HOME_PATH = '/driver';
 export const ORDER_CANCEL_NETWORK_ERROR = 'Network error. Please try again.';
 export const ORDER_CANCEL_GENERIC_ERROR = 'Could not cancel the order.';
+export const DRIVER_ACTIVE_ORDER_PAGE_SELECTOR = '[data-driver-active-order-page]';
 
 const DEFAULT_ERROR_MESSAGES = {
     401: 'Your session has expired. Please log in again.',
@@ -32,10 +37,14 @@ function queryAll(root, selector) {
     }
 }
 
-export function orderCancelUrl(orderId) {
+export function orderCancelUrl(orderId, prefix = ORDER_CANCEL_ENDPOINT_PREFIX) {
     const id = orderId === null || orderId === undefined ? '' : String(orderId).trim();
 
-    return `${ORDER_CANCEL_ENDPOINT_PREFIX}${encodeURIComponent(id)}/cancel`;
+    return `${prefix}${encodeURIComponent(id)}/cancel`;
+}
+
+export function driverOrderCancelUrl(orderId) {
+    return orderCancelUrl(orderId, ORDER_CANCEL_DRIVER_ENDPOINT_PREFIX);
 }
 
 export function cancelHeaders(token) {
@@ -126,6 +135,158 @@ function readAttribute(element, name) {
     }
 }
 
+function findFirst(candidates) {
+    for (const candidate of candidates) {
+        if (candidate) {
+            return candidate;
+        }
+    }
+
+    return null;
+}
+
+function resolveDriverActivePage(form, root) {
+    return findFirst([
+        typeof form?.closest === 'function' ? form.closest(DRIVER_ACTIVE_ORDER_PAGE_SELECTOR) : null,
+        (typeof root?.matches === 'function' && root.matches(DRIVER_ACTIVE_ORDER_PAGE_SELECTOR)) ? root : null,
+        typeof root?.closest === 'function' ? root.closest(DRIVER_ACTIVE_ORDER_PAGE_SELECTOR) : null,
+        typeof root?.querySelector === 'function' ? root.querySelector(DRIVER_ACTIVE_ORDER_PAGE_SELECTOR) : null,
+    ]);
+}
+
+export function isDriverCancelContext(form, root, options = {}) {
+    if (options.driver === true) {
+        return true;
+    }
+
+    return resolveDriverActivePage(form, root) !== null;
+}
+
+function resolveDriverHomeUrl(form, root, options = {}) {
+    if (typeof options.homeUrl === 'string' && options.homeUrl.trim() !== '') {
+        return options.homeUrl.trim();
+    }
+
+    const fromForm = readAttribute(form, 'data-home-url');
+
+    if (fromForm) {
+        return fromForm;
+    }
+
+    const page = resolveDriverActivePage(form, root);
+    const fromPage = readAttribute(page, 'data-driver-home-url');
+
+    if (fromPage) {
+        return fromPage;
+    }
+
+    return readAttribute(root, 'data-driver-home-url') || ORDER_CANCEL_DRIVER_HOME_PATH;
+}
+
+/**
+ * Characters browsers normalize while parsing a URL: backslashes become
+ * forward slashes for special schemes and tab/CR/LF are stripped, so a value
+ * such as "/\evil.example" would be navigated as "//evil.example" and leave
+ * the current origin.
+ */
+const UNSAFE_REDIRECT_CHARACTERS = /[\\\u0000-\u001f\u007f]/;
+
+function resolveRedirectOrigin(location) {
+    const source = location ?? resolveLocation();
+    const base = typeof source?.origin === 'string' && source.origin !== ''
+        ? source.origin
+        : (typeof source?.href === 'string' ? source.href : '');
+
+    if (base === '') {
+        return null;
+    }
+
+    try {
+        const origin = new URL(base).origin;
+
+        // Opaque origins (e.g. "null") cannot be compared meaningfully.
+        return typeof origin === 'string' && origin !== '' && origin !== 'null'
+            ? origin
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+function isSameOriginRedirect(redirect, origin) {
+    if (origin === null) {
+        return true;
+    }
+
+    try {
+        return new URL(redirect, origin).origin === origin;
+    } catch {
+        return false;
+    }
+}
+
+function resolveRedirectTarget(payload, fallback, location = null) {
+    const redirect = typeof payload?.redirect === 'string' ? payload.redirect.trim() : '';
+
+    if (!redirect.startsWith('/') || redirect.startsWith('//')) {
+        return fallback;
+    }
+
+    if (UNSAFE_REDIRECT_CHARACTERS.test(redirect)) {
+        return fallback;
+    }
+
+    return isSameOriginRedirect(redirect, resolveRedirectOrigin(location))
+        ? redirect
+        : fallback;
+}
+
+function findOrderPoller(page) {
+    if (!page) {
+        return null;
+    }
+
+    if (page.__orderPoller) {
+        return page.__orderPoller;
+    }
+
+    const panel = typeof page.querySelector === 'function'
+        ? page.querySelector('[data-order-poll]')
+        : null;
+
+    return panel?.__orderPoller ?? null;
+}
+
+/**
+ * Stop the active-order polling and clear the active state after a
+ * successful driver cancellation (CANCEL-01).
+ */
+export function clearDriverActiveOrderState(form, root) {
+    const page = resolveDriverActivePage(form, root);
+
+    if (!page) {
+        return false;
+    }
+
+    const poller = findOrderPoller(page);
+
+    if (poller) {
+        if (typeof poller.clear === 'function') {
+            poller.clear();
+        }
+
+        if (typeof poller.stop === 'function') {
+            poller.stop({ reason: 'cancelled', finalState: 'stopped' });
+        }
+
+        return true;
+    }
+
+    renderOrderPanel(page, null);
+
+    return true;
+}
+
 function resolveHomeUrl(form, root, options = {}) {
     if (typeof options.homeUrl === 'string' && options.homeUrl.trim() !== '') {
         return options.homeUrl.trim();
@@ -152,9 +313,11 @@ function resolveHomeUrl(form, root, options = {}) {
     return fromAttributeRoot || ORDER_CANCEL_DEFAULT_HOME_PATH;
 }
 
-function resolveFormUrl(form, orderId) {
+function resolveFormUrl(form, orderId, driver = false) {
+    const prefix = driver ? ORDER_CANCEL_DRIVER_ENDPOINT_PREFIX : ORDER_CANCEL_ENDPOINT_PREFIX;
+
     if (orderId !== null && orderId !== undefined && String(orderId).trim() !== '') {
-        return orderCancelUrl(orderId);
+        return orderCancelUrl(orderId, prefix);
     }
 
     const action = readAttribute(form, 'action');
@@ -166,14 +329,14 @@ function resolveFormUrl(form, orderId) {
     const id = readAttribute(form, 'data-order-id');
 
     if (id) {
-        return orderCancelUrl(id);
+        return orderCancelUrl(id, prefix);
     }
 
     if (form && typeof form.action === 'string' && form.action.trim() !== '') {
         return form.action;
     }
 
-    return orderCancelUrl(readAttribute(form, 'data-order-id'));
+    return orderCancelUrl(readAttribute(form, 'data-order-id'), prefix);
 }
 
 function resolveConfirmMessage(form, options = {}) {
@@ -292,7 +455,8 @@ export async function submitOrderCancelForm(form, options = {}) {
         };
     }
 
-    const url = resolveFormUrl(form, options.orderId);
+    const driver = isDriverCancelContext(form, root, options);
+    const url = resolveFormUrl(form, options.orderId, driver);
     const result = await cancelOrder(options.orderId, { ...options, root, url });
 
     if (!result.ok) {
@@ -303,13 +467,29 @@ export async function submitOrderCancelForm(form, options = {}) {
 
     showCancelError(form, '', root);
     applyCancelledStatus(root, result.payload?.status || 'cancelled');
+
+    if (driver) {
+        clearDriverActiveOrderState(form, root);
+    }
+
     options.onCancelled?.(result.payload, result);
 
     if (options.redirect !== false) {
-        redirectToClientHome(
-            options.location ?? resolveLocation(),
-            resolveHomeUrl(form, root, options),
-        );
+        if (driver) {
+            const location = options.location ?? resolveLocation();
+            const target = resolveRedirectTarget(
+                result.payload,
+                resolveDriverHomeUrl(form, root, options),
+                location,
+            );
+
+            redirectToDriverHome(location, target);
+        } else {
+            redirectToClientHome(
+                options.location ?? resolveLocation(),
+                resolveHomeUrl(form, root, options),
+            );
+        }
     }
 
     return { ...result, cancelled: true };

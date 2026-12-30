@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { initAvailableOrdersPolling } from './available-orders.js';
+import { createOrderPoller } from './order-polling.js';
 import {
+    DRIVER_ACTIVE_ORDER_PAGE_SELECTOR,
     ORDER_CANCEL_DEFAULT_HOME_PATH,
+    ORDER_CANCEL_DRIVER_ENDPOINT_PREFIX,
+    ORDER_CANCEL_DRIVER_HOME_PATH,
     ORDER_CANCEL_ENDPOINT_PREFIX,
     ORDER_CANCEL_GENERIC_ERROR,
     ORDER_CANCEL_NETWORK_ERROR,
@@ -8,7 +13,10 @@ import {
     cancelHeaders,
     cancelOrder,
     cancelOrderHeaders,
+    clearDriverActiveOrderState,
+    driverOrderCancelUrl,
     initOrderCancelForms,
+    isDriverCancelContext,
     orderCancelUrl,
     showCancelError,
     submitOrderCancelForm,
@@ -204,6 +212,214 @@ function jsonResponse(status, payload) {
         ok: status >= 200 && status < 300,
         status,
         json: vi.fn().mockResolvedValue(payload),
+    };
+}
+
+function createScheduler() {
+    let nextId = 1;
+    const timers = new Map();
+
+    return {
+        timers,
+        setTimeout(callback, delay) {
+            const id = nextId;
+            nextId += 1;
+            timers.set(id, { callback, delay });
+            return id;
+        },
+        clearTimeout(id) {
+            timers.delete(id);
+        },
+        pendingCount() {
+            return timers.size;
+        },
+        async runNext() {
+            const first = timers.entries().next();
+
+            if (first.done) {
+                return null;
+            }
+
+            const [id, timer] = first.value;
+            timers.delete(id);
+            timer.callback();
+
+            for (let index = 0; index < 12; index += 1) {
+                await Promise.resolve();
+            }
+
+            return timer.delay;
+        },
+    };
+}
+
+function createMapController() {
+    const markers = new Map();
+
+    return {
+        markers,
+        addMarker(id, descriptor) {
+            markers.set(id, descriptor);
+            return true;
+        },
+        updateMarker(id, descriptor) {
+            markers.set(id, descriptor);
+            return true;
+        },
+        removeMarker(id) {
+            markers.delete(id);
+            return true;
+        },
+        hasMarker(id) {
+            return markers.has(id);
+        },
+    };
+}
+
+function createDriverPage(attributes = {}) {
+    const meta = new FakeElement({
+        tagName: 'meta',
+        attributes: { name: 'csrf-token', content: 'driver-meta-token' },
+    });
+    const status = new FakeElement({
+        tagName: 'span',
+        attributes: { 'data-order-status': 'accepted' },
+    });
+    status.textContent = 'accepted';
+    const empty = new FakeElement({
+        attributes: { 'data-order-empty': '' },
+        hidden: true,
+    });
+    const details = new FakeElement({ attributes: { 'data-order-details': '' } });
+    const cancelError = new FakeElement({
+        attributes: { 'data-order-cancel-error': '' },
+        hidden: true,
+    });
+    const orderError = new FakeElement({
+        attributes: { 'data-order-error': '' },
+        hidden: true,
+    });
+    const button = new FakeElement({
+        tagName: 'button',
+        attributes: { type: 'submit', 'data-order-cancel-button': '' },
+    });
+    const form = new FakeElement({
+        action: '/driver/orders/42/cancel',
+        attributes: {
+            'data-order-cancel-form': '',
+            'data-order-id': '42',
+            'data-home-url': '/driver',
+            'data-confirm': 'Cancel this order?',
+            'data-error-401': 'Session gone.',
+            'data-error-403': 'Driver cannot cancel.',
+            'data-error-404': 'Order missing.',
+            'data-error-409': 'Order already changed.',
+            'data-error-419': 'Session expired.',
+            'data-error-422': 'Invalid cancellation.',
+            'data-generic-error': 'Could not cancel.',
+            'data-network-error': 'Network down.',
+            ...attributes,
+        },
+        children: [button],
+    });
+    const map = new FakeElement({ attributes: { 'data-order-map': '' } });
+    const panel = new FakeElement({
+        tagName: 'section',
+        attributes: {
+            'data-order-panel': '',
+            'data-order-state': 'active',
+            'data-order-id': '42',
+        },
+        children: [status, empty, details, form],
+    });
+    const root = new FakeElement({
+        tagName: 'div',
+        attributes: {
+            'data-driver-active-order-page': '',
+            'data-driver-home-url': '/driver',
+            'data-order-poll': '',
+            'data-order-poll-state': 'idle',
+        },
+        children: [meta, map, panel, cancelError, orderError],
+    });
+
+    return { meta, status, empty, details, cancelError, orderError, button, form, map, panel, root };
+}
+
+function attachDriverPoller(page) {
+    const scheduler = createScheduler();
+    const controller = createMapController();
+    controller.markers.set('order-client', {
+        id: 'order-client',
+        coords: [55.7, 37.6],
+    });
+    page.map.__taxiMapController = controller;
+
+    const poller = createOrderPoller({
+        root: page.root,
+        panel: page.root,
+        document: page.root,
+        window: null,
+        fetch: vi.fn(),
+        setTimeout: scheduler.setTimeout,
+        clearTimeout: scheduler.clearTimeout,
+    });
+    page.root.__orderPoller = poller;
+    poller.start();
+
+    return { poller, scheduler, controller };
+}
+
+function createDriverHomePage() {
+    const onlineState = new FakeElement({
+        tagName: 'p',
+        attributes: { 'data-driver-online-state': 'online' },
+    });
+    onlineState.textContent = 'Online';
+    const indicator = new FakeElement({
+        attributes: { 'data-available-orders-indicator': '' },
+        hidden: true,
+    });
+    const empty = new FakeElement({
+        attributes: { 'data-available-orders-empty': '' },
+        hidden: true,
+    });
+    const list = new FakeElement({
+        tagName: 'ul',
+        attributes: { 'data-available-orders-list': '' },
+        hidden: true,
+    });
+    const panel = new FakeElement({
+        attributes: {
+            'data-available-orders': '',
+            'data-available-orders-panel': '',
+            'data-available-orders-url': '/api/orders/available',
+            'data-available-orders-state': 'idle',
+        },
+        children: [indicator, empty, list],
+    });
+    const root = new FakeElement({
+        attributes: {
+            'data-driver-home': '',
+            'data-available-orders-url': '/api/orders/available',
+        },
+        children: [onlineState, panel],
+    });
+
+    return { root, panel, list, empty, onlineState };
+}
+
+function availableOrder(id) {
+    return {
+        id,
+        pickup_address: `Pickup ${id}`,
+        pickup_lat: 55.75,
+        pickup_lng: 37.61,
+        destination_address: `Destination ${id}`,
+        destination_lat: 55.8,
+        destination_lng: 37.7,
+        status: 'new',
+        updated_at: '2026-01-02T12:34:56.000000Z',
     };
 }
 
@@ -702,5 +918,272 @@ describe('order cancellation initialization', () => {
         expect(confirm).toHaveBeenCalledWith('Cancel this order?');
         expect(fetchImpl).not.toHaveBeenCalled();
         expect(page.cancelError.hidden).toBe(true);
+    });
+});
+
+describe('driver active order cancellation (CANCEL-01)', () => {
+    it('detects the driver context and builds ORDER-07 driver URLs', () => {
+        const page = createDriverPage();
+        const clientPage = createPage();
+
+        expect(DRIVER_ACTIVE_ORDER_PAGE_SELECTOR).toBe('[data-driver-active-order-page]');
+        expect(ORDER_CANCEL_DRIVER_ENDPOINT_PREFIX).toBe('/driver/orders/');
+        expect(ORDER_CANCEL_DRIVER_HOME_PATH).toBe('/driver');
+        expect(driverOrderCancelUrl(42)).toBe('/driver/orders/42/cancel');
+        expect(driverOrderCancelUrl(null)).toBe('/driver/orders//cancel');
+        expect(orderCancelUrl(42)).toBe('/client/orders/42/cancel');
+
+        expect(isDriverCancelContext(page.form, page.root)).toBe(true);
+        expect(isDriverCancelContext(page.form, page.root, { driver: true })).toBe(true);
+        expect(isDriverCancelContext(clientPage.form, clientPage.root)).toBe(false);
+        expect(isDriverCancelContext(null, null)).toBe(false);
+
+        expect(clearDriverActiveOrderState(clientPage.form, clientPage.root)).toBe(false);
+        expect(() => clearDriverActiveOrderState(null, null)).not.toThrow();
+    });
+
+    it('sends no request when the driver declines the confirmation', async () => {
+        const page = createDriverPage();
+        const { poller } = attachDriverPoller(page);
+        const fetchImpl = vi.fn();
+        const confirm = vi.fn(() => false);
+        const location = { assign: vi.fn() };
+
+        const result = await submitOrderCancelForm(page.form, {
+            root: page.root,
+            fetchImpl,
+            confirm,
+            location,
+        });
+
+        expect(confirm).toHaveBeenCalledWith('Cancel this order?');
+        expect(fetchImpl).not.toHaveBeenCalled();
+        expect(result.confirmationDeclined).toBe(true);
+        expect(result.cancelled).toBe(false);
+        expect(poller.isRunning()).toBe(true);
+        expect(poller.getState()).toBe('waiting');
+        expect(page.status.textContent).toBe('accepted');
+        expect(page.form.hidden).toBe(false);
+        expect(location.assign).not.toHaveBeenCalled();
+    });
+
+    it('cancels the assigned order, stops polling, clears active state and returns home', async () => {
+        const page = createDriverPage();
+        const { poller, scheduler, controller } = attachDriverPoller(page);
+        const location = { assign: vi.fn() };
+        const onCancelled = vi.fn();
+        const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, {
+            status: 'cancelled',
+            redirect: '/driver',
+        }));
+
+        const result = await submitOrderCancelForm(page.form, {
+            root: page.root,
+            location,
+            confirm: () => true,
+            onCancelled,
+            fetchImpl,
+        });
+
+        expect(fetchImpl).toHaveBeenCalledWith('/driver/orders/42/cancel', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': 'driver-meta-token',
+            },
+            body: '{}',
+        });
+
+        expect(result.ok).toBe(true);
+        expect(result.cancelled).toBe(true);
+        expect(result.payload).toEqual({ status: 'cancelled', redirect: '/driver' });
+        expect(onCancelled).toHaveBeenCalledWith(
+            { status: 'cancelled', redirect: '/driver' },
+            expect.objectContaining({ status: 200 }),
+        );
+
+        // Polling stops and no further polls are scheduled.
+        expect(poller.isRunning()).toBe(false);
+        expect(poller.getState()).toBe('stopped');
+        expect(page.root.getAttribute('data-order-poll-state')).toBe('stopped');
+        expect(scheduler.pendingCount()).toBe(0);
+
+        // The active state is cleared.
+        expect(page.panel.getAttribute('data-order-state')).toBe('empty');
+        expect(page.panel.getAttribute('data-order-id')).toBe('');
+        expect(page.status.textContent).toBe('');
+        expect(page.status.getAttribute('data-order-status')).toBe('');
+        expect(page.details.hidden).toBe(true);
+        expect(page.empty.hidden).toBe(false);
+        expect(page.form.hidden).toBe(true);
+        expect(page.button.disabled).toBe(true);
+        expect(controller.markers.has('order-client')).toBe(false);
+
+        // The driver returns to the cabinet home.
+        expect(location.assign).toHaveBeenCalledWith('/driver');
+    });
+
+    it('falls back to the driver home URL when the payload has no safe redirect', async () => {
+        const page = createDriverPage();
+        attachDriverPoller(page);
+        const location = { assign: vi.fn() };
+
+        await submitOrderCancelForm(page.form, {
+            root: page.root,
+            location,
+            confirm: true,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(200, { status: 'cancelled' })),
+        });
+
+        expect(location.assign).toHaveBeenCalledWith('/driver');
+
+        const hostilePage = createDriverPage({ 'data-home-url': '' });
+        hostilePage.root.setAttribute('data-driver-home-url', '');
+        attachDriverPoller(hostilePage);
+        const hostileLocation = { assign: vi.fn() };
+
+        await submitOrderCancelForm(hostilePage.form, {
+            root: hostilePage.root,
+            location: hostileLocation,
+            confirm: true,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(200, {
+                status: 'cancelled',
+                redirect: '//evil.example/phish',
+            })),
+        });
+
+        expect(hostileLocation.assign).toHaveBeenCalledWith('/driver');
+    });
+
+    it.each([
+        [403, 'Driver cannot cancel.'],
+        [404, 'Order missing.'],
+        [409, 'Order already changed.'],
+        [419, 'Session expired.'],
+        [422, 'Invalid cancellation.'],
+    ])('shows HTTP %i as an error without changing the active state or stopping polling', async (status, expected) => {
+        const page = createDriverPage();
+        const { poller } = attachDriverPoller(page);
+        const location = { assign: vi.fn() };
+
+        const result = await submitOrderCancelForm(page.form, {
+            root: page.root,
+            location,
+            confirm: true,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(status, null)),
+        });
+
+        expect(result.ok).toBe(false);
+        expect(result.cancelled).toBe(false);
+        expect(result.status).toBe(status);
+        expect(page.cancelError.hidden).toBe(false);
+        expect(page.cancelError.textContent).toBe(expected);
+        expect(page.orderError.textContent).toBe(expected);
+        expect(page.status.textContent).toBe('accepted');
+        expect(page.form.hidden).toBe(false);
+        expect(page.button.disabled).toBe(false);
+        expect(page.panel.getAttribute('data-order-state')).toBe('active');
+        expect(poller.isRunning()).toBe(true);
+        expect(location.assign).not.toHaveBeenCalled();
+    });
+
+    it('redirects an expired session to login and keeps the order active', async () => {
+        const page = createDriverPage();
+        const { poller } = attachDriverPoller(page);
+        const location = { assign: vi.fn() };
+
+        const result = await submitOrderCancelForm(page.form, {
+            root: page.root,
+            location,
+            confirm: true,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(401, { message: 'Unauthenticated.' })),
+        });
+
+        expect(location.assign).toHaveBeenCalledWith('/login');
+        expect(result.cancelled).toBe(false);
+        expect(result.status).toBe(401);
+        expect(page.status.textContent).toBe('accepted');
+        expect(page.form.hidden).toBe(false);
+        expect(poller.isRunning()).toBe(true);
+    });
+
+    it('wires the driver cancel form through initOrderCancelForms', async () => {
+        const page = createDriverPage();
+        const { poller } = attachDriverPoller(page);
+        let resolveFetch;
+        const fetchImpl = vi.fn().mockReturnValue(new Promise((resolve) => {
+            resolveFetch = resolve;
+        }));
+        const confirm = vi.fn(() => true);
+        const location = { assign: vi.fn() };
+
+        initOrderCancelForms(page.root, { fetchImpl, confirm, location });
+        initOrderCancelForms(page.root, { fetchImpl, confirm, location });
+
+        const event = page.form.dispatchSubmit();
+        expect(event.prevented).toBe(true);
+        page.form.dispatchSubmit();
+
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+        expect(fetchImpl.mock.calls[0][0]).toBe('/driver/orders/42/cancel');
+        expect(fetchImpl.mock.calls[0][1].headers).toEqual({
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': 'driver-meta-token',
+        });
+
+        resolveFetch(jsonResponse(200, { status: 'cancelled', redirect: '/driver' }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(page.status.textContent).toBe('');
+        expect(page.form.hidden).toBe(true);
+        expect(poller.isRunning()).toBe(false);
+        expect(location.assign).toHaveBeenCalledWith('/driver');
+    });
+
+    it('restores the available orders list on the driver home page after the cancellation', async () => {
+        const page = createDriverPage();
+        attachDriverPoller(page);
+        const location = { assign: vi.fn() };
+
+        await submitOrderCancelForm(page.form, {
+            root: page.root,
+            location,
+            confirm: true,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(200, {
+                status: 'cancelled',
+                redirect: '/driver',
+            })),
+        });
+
+        expect(location.assign).toHaveBeenCalledWith('/driver');
+
+        // The fresh /driver page: the driver is online and free again, so the
+        // available orders list comes back through AVAIL-01 polling.
+        const home = createDriverHomePage();
+        const scheduler = createScheduler();
+        const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, [availableOrder(7)]));
+        const controller = initAvailableOrdersPolling(home.root, {
+            fetch: fetchImpl,
+            window: null,
+            setTimeout: scheduler.setTimeout,
+            clearTimeout: scheduler.clearTimeout,
+        });
+
+        expect(controller.isRunning()).toBe(true);
+        expect(controller.getState()).toBe('waiting');
+
+        await scheduler.runNext();
+
+        expect(fetchImpl).toHaveBeenCalledWith('/api/orders/available', expect.any(Object));
+        expect(home.list.hidden).toBe(false);
+        expect(home.list.textContent).toContain('Pickup 7');
+        expect(home.list.textContent).toContain('Destination 7');
+        expect(home.panel.getAttribute('data-available-orders-count')).toBe('1');
+        expect(home.empty.hidden).toBe(true);
+        expect(controller.isRunning()).toBe(true);
+
+        controller.dispose();
     });
 });

@@ -78,8 +78,11 @@ JSON clients send `Accept: application/json` and a CSRF token via
 `X-CSRF-TOKEN`, using the plain `<meta name="csrf-token">` value. Alternatively,
 `X-XSRF-TOKEN` must be the URL-decoded value of Laravel's encrypted
 `XSRF-TOKEN` cookie; the plain meta token is not accepted in that header. A successful
-JSON cancellation returns `200` with `{"order": {"id": ..., "status": "cancelled"}, "status": "cancelled"}`
-and HTML requests redirect to the actor's home (`/client` or `/driver`).
+JSON cancellation returns `200` with a role-specific payload: the client endpoint
+keeps `{"order": {"id": ..., "status": "cancelled"}, "status": "cancelled"}`
+(PAX-03) while the driver endpoint returns the exact CANCEL-01 contract
+`{"status": "cancelled", "redirect": "/driver"}`; HTML requests redirect to the
+actor's home (`/client` or `/driver`).
 Status codes follow one matrix: `401` for guests, `403` for a foreign order or
 wrong role, `404` for a missing/invalid order ID, `409` for a status conflict
 or race, `422` for a malformed payload, and `419` for a CSRF failure. Guest HTML
@@ -89,6 +92,13 @@ The client active order page shows a mobile confirmation prompt before posting
 to `/client/orders/{order}/cancel`, then returns to `/client` on success so the
 client can create a new order. The button is only rendered for the client's own
 active orders and is hidden or disabled once the order is terminal.
+
+The driver active order page `/driver/orders/active` shows the same confirmed
+cancel button for the assigned driver (CANCEL-01). Without confirmation no
+request is sent; on success the JavaScript stops the active-order polling,
+clears the active state, and follows the `redirect` field back to `/driver`,
+where the available orders list is restored while the driver is online and
+free. Errors keep the order active and are shown next to the button.
 
 ## Development
 
