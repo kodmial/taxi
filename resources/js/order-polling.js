@@ -1,5 +1,6 @@
-import { redirectOnActiveOrder, redirectToDriverHome } from './driver-home.js';
+import { redirectOnActiveOrder as redirectDriverOnActiveOrder, redirectToDriverHome } from './driver-home.js';
 import { DRIVER_ACTIVE_ORDER_EVENT, dispatchDriverEvent } from './driver-events.js';
+import { redirectOnClientActiveOrder } from './client-home.js';
 
 export const ACTIVE_ORDER_ENDPOINT = '/api/orders/active';
 
@@ -702,6 +703,10 @@ export function initOrderPolling(root = typeof document !== 'undefined' ? docume
         (typeof root.matches === 'function' && root.matches('[data-driver-home]') ? root : null)
         ?? root.closest?.('[data-driver-home]')
         ?? queryOne(root, '[data-driver-home]');
+    const clientHome =
+        (typeof root.matches === 'function' && root.matches('[data-client-home]') ? root : null)
+        ?? root.closest?.('[data-client-home]')
+        ?? queryOne(root, '[data-client-home]');
     const driverActivePage =
         (typeof root.matches === 'function' && root.matches('[data-driver-active-order-page]') ? root : null)
         ?? root.closest?.('[data-driver-active-order-page]')
@@ -719,7 +724,12 @@ export function initOrderPolling(root = typeof document !== 'undefined' ? docume
     if (driverHome) {
         pollerOptions.onUpdate = (order) => {
             originalOnUpdate?.(order);
-            redirectOnActiveOrder(order, options.location);
+            redirectDriverOnActiveOrder(order, options.location);
+        };
+    } else if (clientHome) {
+        pollerOptions.onUpdate = (order) => {
+            originalOnUpdate?.(order);
+            redirectOnClientActiveOrder(order, options.location);
         };
     }
 

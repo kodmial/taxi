@@ -1,5 +1,6 @@
 import { initAddressForms } from './address.js';
 import { initAvailableOrdersPolling } from './available-orders.js';
+import { initClientHome } from './client-home.js';
 import { initDriverOnlineForms } from './driver-online.js';
 import { initDriverProfileForms } from './driver-profile.js';
 import { initLocationTracking } from './location.js';
@@ -168,6 +169,7 @@ initOrderAcceptForms(document);
 initDriverProfileForms(document);
 initLocationTracking(document);
 initAddressForms(document);
+initClientHome(document);
 initServiceWorker();
 const orderPoller = initOrderPolling(document);
 const availableOrdersPoller = initAvailableOrdersPolling(document);
