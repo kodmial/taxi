@@ -164,6 +164,22 @@ class AuthenticatedRateLimitingTest extends TestCase
         $this->putJson('/api/location', $this->locationPayload())->assertOk();
     }
 
+    public function test_polling_limit_is_isolated_per_user(): void
+    {
+        $first = User::factory()->client()->create();
+        $second = User::factory()->client()->create();
+
+        $this->actingAs($first);
+        for ($i = 0; $i < self::POLLING_LIMIT; $i++) {
+            $this->getJson('/api/orders/active')->assertOk();
+        }
+        $this->getJson('/api/orders/active')->assertStatus(429);
+
+        // A different user is not affected by the first user's polling limit.
+        $this->actingAs($second);
+        $this->getJson('/api/orders/active')->assertOk();
+    }
+
     public function test_order_creation_is_not_executed_after_the_mutation_limit_is_exhausted(): void
     {
         $client = User::factory()->client()->create();
