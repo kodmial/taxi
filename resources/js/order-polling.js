@@ -1,3 +1,5 @@
+import { redirectOnActiveOrder } from './driver-home.js';
+
 export const ACTIVE_ORDER_ENDPOINT = '/api/orders/active';
 
 export const ORDER_POLL_FIRST_DELAY_MS = 250;
@@ -690,13 +692,27 @@ export function initOrderPolling(root = typeof document !== 'undefined' ? docume
         return panel.__orderPoller;
     }
 
-    const poller = createOrderPoller({
+    const driverHome =
+        (typeof root.matches === 'function' && root.matches('[data-driver-home]') ? root : null)
+        ?? root.closest?.('[data-driver-home]')
+        ?? queryOne(root, '[data-driver-home]');
+    const originalOnUpdate = options.onUpdate;
+    const pollerOptions = {
         ...options,
         root: panel,
         panel,
         document: Object.prototype.hasOwnProperty.call(options, 'document') ? options.document : root,
         renderRoot: options.renderRoot ?? panel,
-    });
+    };
+
+    if (driverHome) {
+        pollerOptions.onUpdate = (order) => {
+            originalOnUpdate?.(order);
+            redirectOnActiveOrder(order, options.location);
+        };
+    }
+
+    const poller = createOrderPoller(pollerOptions);
 
     panel.__orderPoller = poller;
     poller.start();

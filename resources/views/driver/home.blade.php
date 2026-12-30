@@ -1,5 +1,5 @@
 @php
-    $isOnline = (bool) auth()->user()->fresh()->is_online;
+    $isOnline = $isOnline ?? (bool) auth()->user()->fresh()->is_online;
 @endphp
 
 <x-layouts.app :title="__('Driver')" role="driver">
@@ -12,11 +12,18 @@
         </div>
     </x-slot:header>
 
-    <div class="space-y-4" data-location-track data-order-poll data-order-poll-state="idle">
+    <div
+        class="min-w-0 max-w-full space-y-4"
+        data-driver-home
+        data-active-order-url="{{ route('driver.orders.active') }}"
+        data-location-track
+        data-order-poll
+        data-order-poll-state="idle"
+    >
         <p class="text-sm text-taxi-danger" data-location-error role="alert" hidden></p>
 
         <x-card padding="sm">
-            <x-map height="h-64" />
+            <x-map height="h-64" :label="__('Driver map')" data-driver-map />
         </x-card>
 
         <x-card padding="lg">
@@ -28,6 +35,8 @@
             <div class="mt-5 space-y-3" data-driver-online-panel>
                 <p
                     class="text-sm font-semibold"
+                    role="status"
+                    aria-live="polite"
                     data-driver-online-state="{{ $isOnline ? 'online' : 'offline' }}"
                     data-online-label="{{ __('Online') }}"
                     data-offline-label="{{ __('Offline') }}"
@@ -41,25 +50,33 @@
                     method="POST"
                     action="{{ route('driver.online') }}"
                     data-driver-online-form="online"
+                    data-network-error="{{ __('Network error. Please try again.') }}"
+                    data-error-409="{{ __('Driver cannot change online status while an order is active.') }}"
+                    data-error-419="{{ __('Session expired. Reload the page and try again.') }}"
+                    data-generic-error="{{ __('Could not update online status.') }}"
                     @if ($isOnline) hidden @endif
                 >
                     @csrf
-                    <x-button type="submit" class="w-full">{{ __('Go online') }}</x-button>
+                    <x-button type="submit" class="w-full" :disabled="$isOnline">{{ __('Go online') }}</x-button>
                 </form>
 
                 <form
                     method="POST"
                     action="{{ route('driver.offline') }}"
                     data-driver-online-form="offline"
+                    data-network-error="{{ __('Network error. Please try again.') }}"
+                    data-error-409="{{ __('Driver cannot change online status while an order is active.') }}"
+                    data-error-419="{{ __('Session expired. Reload the page and try again.') }}"
+                    data-generic-error="{{ __('Could not update online status.') }}"
                     @if (! $isOnline) hidden @endif
                 >
                     @csrf
-                    <x-button type="submit" variant="secondary" class="w-full">{{ __('Go offline') }}</x-button>
+                    <x-button type="submit" variant="secondary" class="w-full" :disabled="! $isOnline">{{ __('Go offline') }}</x-button>
                 </form>
             </div>
 
             <div class="mt-5 space-y-3">
-                <x-button as="a" href="{{ route('driver.profile.show') }}" variant="secondary" class="w-full">
+                <x-button as="a" href="{{ route('driver.profile.show') }}" variant="secondary" class="w-full" data-driver-profile-link>
                     {{ __('Vehicle profile') }}
                 </x-button>
 
