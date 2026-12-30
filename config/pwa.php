@@ -4,6 +4,7 @@ return [
     'client' => [
         'name' => 'Такси — Клиент',
         'short_name' => 'Такси Клиент',
+        'manifest' => '/manifest-client.webmanifest',
         'icons' => [
             [
                 'src' => '/icons/client/icon-192.png',
@@ -30,6 +31,7 @@ return [
     'driver' => [
         'name' => 'Такси — Водитель',
         'short_name' => 'Такси Водитель',
+        'manifest' => '/manifest-driver.webmanifest',
         'icons' => [
             [
                 'src' => '/icons/driver/icon-192.png',

@@ -148,7 +148,7 @@ class PwaClientManifestTest extends TestCase
 
         $this->assertStringNotContainsString('manifest-client.webmanifest', $html);
         $this->assertStringNotContainsString('/icons/client/', $html);
-        $this->assertStringNotContainsString('apple-mobile-web-app-title', $html);
+        $this->assertStringNotContainsString('Такси Клиент', $html);
     }
 
     public function test_cold_start_requires_login_and_returns_to_client_in_pwa_scope(): void

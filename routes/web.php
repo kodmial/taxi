@@ -15,33 +15,46 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-Route::get('/manifest-client.webmanifest', function () {
-    $path = resource_path('pwa/manifest-client.webmanifest');
-    abort_unless(is_file($path), 404);
+Route::get('/manifest-{role}.webmanifest', function (string $role) {
+    abort_unless(in_array($role, ['client', 'driver'], true), 404);
 
-    return response(file_get_contents($path), 200, [
-        'Content-Type' => 'application/manifest+json',
-    ]);
-});
-
-Route::get('/icons/client/{icon}', function (string $icon) {
-    $mimeTypes = [
-        'icon-192.png' => 'image/png',
-        'icon-512.png' => 'image/png',
-        'icon-maskable-512.png' => 'image/png',
-        'apple-touch-icon-180.png' => 'image/png',
-        'favicon.ico' => 'image/x-icon',
+    $candidates = [
+        resource_path("pwa/manifest-{$role}.webmanifest"),
+        public_path("manifest-{$role}.webmanifest"),
     ];
+    $path = collect($candidates)->first(fn (string $candidate) => is_file($candidate));
+    abort_unless($path !== null, 404);
 
-    abort_unless(isset($mimeTypes[$icon]), 404);
-
-    $path = resource_path("pwa/icons/client/{$icon}");
-    abort_unless(is_file($path), 404);
-
-    return response(file_get_contents($path), 200, [
-        'Content-Type' => $mimeTypes[$icon],
+    return response()->make((string) file_get_contents($path), 200, [
+        'Content-Type' => 'application/manifest+json',
+        'Cache-Control' => 'public, max-age=3600',
     ]);
-})->where('icon', 'icon-192\.png|icon-512\.png|icon-maskable-512\.png|apple-touch-icon-180\.png|favicon\.ico');
+})->where('role', 'client|driver');
+
+Route::get('/icons/{role}/{file}', function (string $role, string $file) {
+    abort_unless(in_array($role, ['client', 'driver'], true), 404);
+
+    $icons = [
+        'icon-192.png',
+        'icon-512.png',
+        'icon-maskable-512.png',
+        'apple-touch-icon-180.png',
+        'favicon.ico',
+    ];
+    abort_unless(in_array($file, $icons, true), 404);
+
+    $candidates = [
+        resource_path("pwa/icons/{$role}/{$file}"),
+        public_path("icons/{$role}/{$file}"),
+    ];
+    $path = collect($candidates)->first(fn (string $candidate) => is_file($candidate));
+    abort_unless($path !== null, 404);
+
+    return response()->make((string) file_get_contents($path), 200, [
+        'Content-Type' => $file === 'favicon.ico' ? 'image/x-icon' : 'image/png',
+        'Cache-Control' => 'public, max-age=86400',
+    ]);
+})->where('role', 'client|driver')->where('file', '[a-z0-9-]+\.(png|ico)');
 
 Route::middleware('guest')->group(function () {
     Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
