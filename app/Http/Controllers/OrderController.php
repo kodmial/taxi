@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Http\Requests\StoreOrderRequest;
 use App\Models\Order;
 use App\Models\User;
+use App\Exceptions\ActiveOrderExistsException;
 use App\Models\UserLocation;
 use App\Services\OrderAcceptanceService;
 use Carbon\CarbonInterface;
@@ -15,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use JsonException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use stdClass;
 
 class OrderController extends Controller
@@ -40,21 +42,48 @@ class OrderController extends Controller
         $client = $request->user();
         $validated = $request->validated();
 
-        $order = Order::query()->create([
-            'client_id' => $client->getKey(),
-            'driver_id' => null,
-            'pickup_address' => $validated['pickup_address'],
-            'pickup_lat' => (float) $validated['pickup_lat'],
-            'pickup_lng' => (float) $validated['pickup_lng'],
-            'destination_address' => $validated['destination_address'],
-            'destination_lat' => (float) $validated['destination_lat'],
-            'destination_lng' => (float) $validated['destination_lng'],
-            'status' => OrderStatus::New,
-        ]);
+        // Explicit pre-check for existing active order before insert.
+        // This provides an immediate 409 response when a client already has an active order,
+        // and serves as the primary guard. The DB partial unique index (orders_active_client_unique)
+        // provides a fallback guard for race conditions.
+        if (Order::query()->activeForClient($client->getKey())->exists()) {
+            throw ActiveOrderExistsException::forClient($client->getKey());
+        }
 
-        $order->load(['driver.driverProfile', 'driver.location', 'client.location']);
+        try {
+            $order = Order::query()->create([
+                'client_id' => $client->getKey(),
+                'driver_id' => null,
+                'pickup_address' => $validated['pickup_address'],
+                'pickup_lat' => (float) $validated['pickup_lat'],
+                'pickup_lng' => (float) $validated['pickup_lng'],
+                'destination_address' => $validated['destination_address'],
+                'destination_lat' => (float) $validated['destination_lat'],
+                'destination_lng' => (float) $validated['destination_lng'],
+                'status' => OrderStatus::New,
+            ]);
 
-        return response()->json($this->orderPayload($order, $client), 201);
+            $order->load(['driver.driverProfile', 'driver.location', 'client.location']);
+
+            return response()->json($this->orderPayload($order, $client), 201);
+        } catch (UniqueConstraintViolationException $exception) {
+            // Race condition fallback: handle DB-level unique constraint violation.
+            // If the violation involves the client unique index, return 409 with a clear message.
+            // Other unique violations are re-thrown to preserve their original behavior.
+            $columns = $exception->columns;
+            $message = $exception->getMessage();
+
+            if (
+                in_array('client_id', $columns, true)
+                || str_contains($message, 'orders_active_client_unique')
+                || str_contains($message, 'orders.client_id')
+            ) {
+                throw ActiveOrderExistsException::forClient($client->getKey());
+            }
+
+            // Re-throw non-client unique constraint violations (e.g. driver unique index)
+            throw $exception;
+        }
     }
 
     /**
