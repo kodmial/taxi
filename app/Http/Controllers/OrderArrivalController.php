@@ -90,6 +90,6 @@ class OrderArrivalController extends Controller
      */
     private function wantsJson(Request $request): bool
     {
-        return $request->expectsJson() || $request->isJson();
+        return $request->expectsJson();
     }
 }
