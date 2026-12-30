@@ -355,6 +355,32 @@ function createFieldState() {
     };
 }
 
+function resolveSubmitControl(form, doc) {
+    const internal = query(form, '[data-address-submit]')
+        ?? query(form, 'button[type="submit"]');
+
+    if (internal) {
+        return internal;
+    }
+
+    const formId = readAttribute(form, 'id');
+
+    if (!formId || !doc || typeof doc.querySelectorAll !== 'function') {
+        return null;
+    }
+
+    let candidates = [];
+
+    try {
+        candidates = Array.from(doc.querySelectorAll('[data-address-submit], button[type="submit"]'));
+    } catch {
+        return null;
+    }
+
+    return candidates.find((element) => element
+        && (element.form === form || readAttribute(element, 'form') === formId)) ?? null;
+}
+
 function query(root, selector) {
     if (!root || typeof root.querySelector !== 'function') {
         return null;
@@ -606,8 +632,7 @@ export function createAddressController(form, options = {}) {
         error: query(form, '[data-address-error]'),
         status: query(form, '[data-address-geolocation-status]'),
         feedback: query(form, '[data-address-feedback]'),
-        submit: query(form, '[data-address-submit]')
-            ?? query(form, 'button[type="submit"]'),
+        submit: resolveSubmitControl(form, doc),
     };
 
     let ymaps = options.ymaps ?? null;

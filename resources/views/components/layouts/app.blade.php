@@ -2,6 +2,8 @@
     'title' => null,
     'role' => 'passenger',
     'themeColor' => '#FCE000',
+    'fullBleed' => false,
+    'overlayHeader' => false,
 ])
 
 @php
@@ -10,6 +12,8 @@
     $pageTitle = $resolvedTitle !== '' ? $resolvedTitle.' — '.$appName : $appName;
     $normalizedRole = strtolower(trim((string) $role));
     $resolvedRole = preg_match('/^[a-z0-9_-]+$/', $normalizedRole) === 1 ? $normalizedRole : 'passenger';
+    $isFullBleed = (bool) $fullBleed;
+    $hasOverlayHeader = (bool) $overlayHeader;
 
     $headerFromSlot = $header ?? $attributes->get('header');
     $headerFromSection = trim($__env->yieldContent('header'));
@@ -77,9 +81,9 @@
         {{ __('Skip to content') }}
     </a>
 
-    <div class="page-shell flex min-h-dvh w-full flex-col safe-x">
+    <div class="page-shell flex w-full flex-col safe-x {{ $isFullBleed ? 'relative h-dvh min-h-dvh overflow-hidden' : 'min-h-dvh' }}">
         @if ($showHeader)
-            <header class="app-header sticky top-0 z-40 w-full border-b border-black/5 safe-top" data-layout-header>
+            <header class="app-header {{ $hasOverlayHeader ? 'absolute inset-x-0 top-0' : 'sticky top-0' }} z-40 w-full border-b border-black/5 safe-top" data-layout-header>
                 <div class="mx-auto flex min-h-14 w-full max-w-lg items-center gap-3 px-4 py-2">
                     @if ($hasCustomHeader)
                         <div class="flex min-w-0 flex-1 items-center gap-3">
@@ -96,7 +100,7 @@
             </header>
         @endif
 
-        <main id="main-content" class="app-main min-w-0 flex-1 px-4 pt-4 pb-safe" tabindex="-1">
+        <main id="main-content" class="app-main min-w-0 flex-1 pb-safe {{ $isFullBleed ? 'app-main--full relative h-dvh w-full overflow-hidden' : 'px-4 pt-4' }}" tabindex="-1">
             @if ($hasFlashMessages || $hasValidationErrors)
                 <div class="mb-4 space-y-3" aria-label="{{ __('Notifications') }}">
                     @foreach ($flashMessages as $type => $message)
