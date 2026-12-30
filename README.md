@@ -100,6 +100,27 @@ clears the active state, and follows the `redirect` field back to `/driver`,
 where the available orders list is restored while the driver is online and
 free. Errors keep the order active and are shown next to the button.
 
+## Rate limiting (SEC-03)
+
+Authenticated mutations (every `POST`, `PUT`, `PATCH`, or `DELETE` route that
+runs behind the `auth` or `role:*` middleware, including `PUT /api/location`,
+`POST /api/orders`, order cancels/accept/arrive/start/complete, online/offline,
+profile store/update, and logout) are limited to 30 requests per user per minute.
+The limit key is the authenticated user id, falling back to the request IP.
+
+Polling GET `GET /api/orders/active` and `GET /api/orders/available` are limited
+to 120 requests per user per minute, with the same key and `429` behavior.
+
+The limiters are named (`authenticated-mutations` and `order-polling`) and are
+registered in `app/Providers/AppServiceProvider.php` with `RateLimiter::for(...)`.
+When a limit is exceeded the request is rejected with `429`, a `Retry-After`
+header containing the number of seconds until the limit resets, and
+`X-RateLimit-*` limit headers. JSON/API requests receive a JSON payload;
+HTML requests receive a plain HTML page. The rejected request never reaches
+the controller, so no order, status, or profile change happens.
+
+The existing login/register throttles are unchanged.
+
 ## Development
 
 ```sh
