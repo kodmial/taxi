@@ -37,7 +37,7 @@
     $heightClass = is_string($height) && trim($height) !== '' ? $height : 'h-72';
 @endphp
 
-<div {{ $attributes->merge(['class' => 'taxi-map w-full min-w-0 overflow-hidden rounded-card border border-taxi-border bg-taxi-surface']) }}>
+<div {{ $attributes->except('data-order-map')->merge(['class' => 'taxi-map w-full min-w-0 overflow-hidden rounded-card border border-taxi-border bg-taxi-surface']) }}>
     @if ($resolvedKey === '')
         <div
             role="alert"
@@ -50,6 +50,9 @@
         <div
             id="{{ $mapId }}"
             data-taxi-map
+            @if ($attributes->has('data-order-map'))
+                data-order-map
+            @endif
             data-map-key="{{ $resolvedKey }}"
             data-map-center="{{ $centerJson }}"
             data-map-zoom="{{ $resolvedZoom }}"
