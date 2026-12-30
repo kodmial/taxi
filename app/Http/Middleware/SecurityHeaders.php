@@ -41,7 +41,7 @@ class SecurityHeaders
 
         $scriptSources = "script-src 'self' https://api-maps.yandex.ru https://yastatic.net";
         $styleSources = "style-src 'self' 'unsafe-inline' https://yastatic.net";
-        $imageSources = "img-src 'self' data: blob: https://*.maps.yandex.net https://*.yandex.ru https://yastatic.net";
+        $imageSources = "img-src 'self' data: blob: https://*.maps.yandex.net https://yandex.ru https://*.yandex.ru https://yastatic.net";
         $fontSources = "font-src 'self' https://yastatic.net";
         if ($assetOrigin !== '') {
             $scriptSources .= ' '.$assetOrigin;

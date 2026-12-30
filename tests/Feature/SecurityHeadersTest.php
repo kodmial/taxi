@@ -116,7 +116,7 @@ class SecurityHeadersTest extends TestCase
 
         $this->assertStringContainsString("script-src 'self' https://api-maps.yandex.ru https://yastatic.net https://cdn.jsdelivr.net", $csp);
         $this->assertStringContainsString("style-src 'self' 'unsafe-inline' https://yastatic.net https://cdn.jsdelivr.net", $csp);
-        $this->assertStringContainsString("img-src 'self' data: blob: https://*.maps.yandex.net https://*.yandex.ru https://yastatic.net https://cdn.jsdelivr.net", $csp);
+        $this->assertStringContainsString("img-src 'self' data: blob: https://*.maps.yandex.net https://yandex.ru https://*.yandex.ru https://yastatic.net https://cdn.jsdelivr.net", $csp);
         $this->assertStringContainsString("font-src 'self' https://yastatic.net https://cdn.jsdelivr.net", $csp);
     }
 
@@ -134,6 +134,7 @@ class SecurityHeadersTest extends TestCase
         $this->assertStringContainsString('img-src', $csp);
         $this->assertStringContainsString('https://*.maps.yandex.net', $csp);
         $this->assertStringContainsString('https://*.yandex.ru', $csp);
+        $this->assertStringContainsString('https://yandex.ru', $csp);
         $this->assertStringContainsString("connect-src 'self' https://api-maps.yandex.ru https://*.maps.yandex.net https://*.yandex.ru https://yastatic.net", $csp);
     }
 
