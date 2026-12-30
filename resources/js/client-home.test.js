@@ -3,11 +3,14 @@ import {
     ADDRESS_REDIRECT_ATTRIBUTE,
     ADDRESS_SUBMITTED_EVENT,
     CLIENT_ACTIVE_ORDER_PATH,
+    CLIENT_HOME_PATH,
     initClientHome,
+    redirectClientToHome,
     redirectOnActiveOrder as redirectClientOnActiveOrder,
     redirectOnClientActiveOrder,
     redirectToActiveOrder,
     redirectToClientActiveOrder,
+    redirectToClientHome,
 } from './client-home.js';
 
 class FakeElement {
@@ -172,6 +175,34 @@ describe('client home active order redirect', () => {
 
         expect(redirectToActiveOrder()).toBe(true);
         expect(globalLocationAssign).toHaveBeenCalledWith('/client/orders/active');
+    });
+
+    it('redirects clients back to the client home with a custom or fallback path', () => {
+        const assign = vi.fn();
+
+        expect(CLIENT_HOME_PATH).toBe('/client');
+        expect(redirectToClientHome({ assign })).toBe(true);
+        expect(assign).toHaveBeenLastCalledWith('/client');
+        expect(redirectClientToHome).toBe(redirectToClientHome);
+
+        expect(redirectToClientHome({ assign }, '/client/orders')).toBe(true);
+        expect(assign).toHaveBeenLastCalledWith('/client/orders');
+
+        expect(redirectToClientHome({ assign }, '   ')).toBe(true);
+        expect(assign).toHaveBeenLastCalledWith('/client');
+
+        const hrefLocation = {};
+        expect(redirectToClientHome(hrefLocation)).toBe(true);
+        expect(hrefLocation.href).toBe('/client');
+
+        expect(redirectToClientHome(null)).toBe(false);
+
+        const throwingLocation = {
+            assign() {
+                throw new Error('blocked');
+            },
+        };
+        expect(redirectToClientHome(throwingLocation)).toBe(false);
     });
 });
 

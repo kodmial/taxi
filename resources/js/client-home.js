@@ -1,4 +1,5 @@
 export const CLIENT_ACTIVE_ORDER_PATH = '/client/orders/active';
+export const CLIENT_HOME_PATH = '/client';
 export const ADDRESS_SUBMITTED_EVENT = 'taxi:address:submitted';
 export const ADDRESS_REDIRECT_ATTRIBUTE = 'data-address-redirect-url';
 
@@ -10,14 +11,14 @@ function resolveLocation(location) {
     return globalThis.window?.location ?? globalThis.location ?? null;
 }
 
-export function redirectToActiveOrder(location = resolveLocation()) {
+function redirectToPath(path, location = resolveLocation()) {
     if (!location) {
         return false;
     }
 
     if (typeof location.assign === 'function') {
         try {
-            location.assign(CLIENT_ACTIVE_ORDER_PATH);
+            location.assign(path);
 
             return true;
         } catch {
@@ -26,12 +27,22 @@ export function redirectToActiveOrder(location = resolveLocation()) {
     }
 
     try {
-        location.href = CLIENT_ACTIVE_ORDER_PATH;
+        location.href = path;
 
         return true;
     } catch {
         return false;
     }
+}
+
+export function redirectToActiveOrder(location = resolveLocation()) {
+    return redirectToPath(CLIENT_ACTIVE_ORDER_PATH, location);
+}
+
+export function redirectToClientHome(location = resolveLocation(), path = CLIENT_HOME_PATH) {
+    const target = typeof path === 'string' && path.trim() !== '' ? path : CLIENT_HOME_PATH;
+
+    return redirectToPath(target, location);
 }
 
 export function redirectOnActiveOrder(order, location = resolveLocation()) {
@@ -44,6 +55,7 @@ export function redirectOnActiveOrder(order, location = resolveLocation()) {
 
 export const redirectToClientActiveOrder = redirectToActiveOrder;
 export const redirectOnClientActiveOrder = redirectOnActiveOrder;
+export const redirectClientToHome = redirectToClientHome;
 
 function matchesClientHome(element) {
     if (!element) {
