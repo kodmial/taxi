@@ -198,14 +198,13 @@ being printed in workflow logs.
 
 Limitations: the URL is a temporary tunnel that stops working when the job
 ends, fails, is cancelled, or reaches `duration_hours`. The workflow first
-uses a Cloudflare quick tunnel (`cloudflared`, `trycloudflare.com`); if a
-fresh quick-tunnel hostname does not resolve in time, it retries and then
-uses a Pinggy fallback (`run.pinggy-free.link`), which shows a one-time
-browser caution page and expires after about an hour. The hosting workflow
-verifies `/` with a real mobile Chrome User-Agent and sends the
-`X-Pinggy-No-Screen: true` request header so the check bypasses a Pinggy
-caution page; Cloudflare ignores that header and requires the application
-shell.
+uses a Cloudflare quick tunnel (`cloudflared`, `trycloudflare.com`) and waits
+up to about six minutes for its public DNS record to resolve via Cloudflare
+DoH; fresh quick-tunnel hostnames can take roughly three minutes to appear.
+If that still fails, it uses a Tunnelmole fallback (`tunnelmole.net`) that
+serves the application directly without a browser caution page. The hosting
+workflow verifies `/` with a real mobile Chrome User-Agent and no bypass
+headers, so a provider warning page fails the check.
 The SQLite database is created inside the job and is discarded during cleanup,
 so data is ephemeral and not shared between runs. This is a test/demo
 environment, not production. `APP_URL` is set dynamically to the tunnel origin,
