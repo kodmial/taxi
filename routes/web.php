@@ -19,8 +19,12 @@ Route::get('/', function () {
 Route::get('/manifest-{role}.webmanifest', function (string $role) {
     abort_unless(in_array($role, ['client', 'driver'], true), 404);
 
-    $path = public_path("manifest-{$role}.webmanifest");
-    abort_unless(is_file($path), 404);
+    $candidates = [
+        resource_path("pwa/manifest-{$role}.webmanifest"),
+        public_path("manifest-{$role}.webmanifest"),
+    ];
+    $path = collect($candidates)->first(fn (string $candidate) => is_file($candidate));
+    abort_unless($path !== null, 404);
 
     return response()->make((string) file_get_contents($path), 200, [
         'Content-Type' => 'application/manifest+json',
@@ -40,8 +44,12 @@ Route::get('/icons/{role}/{file}', function (string $role, string $file) {
     ];
     abort_unless(in_array($file, $icons, true), 404);
 
-    $path = public_path("icons/{$role}/{$file}");
-    abort_unless(is_file($path), 404);
+    $candidates = [
+        resource_path("pwa/icons/{$role}/{$file}"),
+        public_path("icons/{$role}/{$file}"),
+    ];
+    $path = collect($candidates)->first(fn (string $candidate) => is_file($candidate));
+    abort_unless($path !== null, 404);
 
     return response()->make((string) file_get_contents($path), 200, [
         'Content-Type' => $file === 'favicon.ico' ? 'image/x-icon' : 'image/png',
