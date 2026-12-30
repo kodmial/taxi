@@ -80,9 +80,12 @@ GitHub Actions only: no VPS, SSH server access, GHCR, Render, or repository secr
 3. Wait for the "Publish test hosting URL" step. The URL is printed in the "Tunnel URL"/"Public URL" step logs, added to the job summary (`$GITHUB_STEP_SUMMARY`), uploaded as the `tunnel-url` artifact (`tunnel-url.txt`), and exposed as the job/workflow output `base_url` for the smoke workflow (#10).
 4. The live URL is available while the run is active through the step output, job summary, and `tunnel-url` artifact. The `base_url` job/workflow output is finalized only when the hosting job finishes, so a live smoke workflow (#10) must consume the artifact or receive the URL as an explicit input while this run is active rather than waiting for the hosting job output after cleanup.
 
-Limitations: the URL is a temporary `trycloudflare.com` quick tunnel from
-`cloudflared` (no account required) and stops working when the job ends, fails,
-is cancelled, or reaches `duration_hours`.
+Limitations: the URL is a temporary Pinggy SSH tunnel (`pinggy.io`,
+`run.pinggy-free.link`) that stops working when the job ends, fails, is
+cancelled, or reaches `duration_hours`; free Pinggy tunnels also expire after 60
+minutes, so re-run the workflow before that limit for longer sessions. Pinggy
+also shows a one-time browser caution page ("Enter site"); the smoke script
+sends `X-Pinggy-No-Screen: true` to bypass it for automated checks.
 The SQLite database is created inside the job and is discarded during cleanup,
 so data is ephemeral and not shared between runs. This is a test/demo
 environment, not production. `APP_URL` and `ASSET_URL` are set dynamically to
@@ -104,7 +107,7 @@ manifest, and active service worker registration belong to PWA smoke issue #42.
    The script can also be run locally against a deployed URL:
 
    ```sh
-   node scripts/smoke-check.mjs --base-url https://your-tunnel.trycloudflare.com
+   node scripts/smoke-check.mjs --base-url https://your-tunnel.run.pinggy-free.link
    ```
 
 The smoke check requests `/health`, `/`, `/login`, and `/register` with a mobile
