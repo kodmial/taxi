@@ -114,9 +114,22 @@ function createPage(attributes = {}) {
         },
         elements: [error, button],
     });
-    const root = new FakeRoot([meta, status, error, form]);
+    const startForm = new FakeElement({
+        attributes: {
+            'data-order-start-form': '',
+            'data-order-id': '42',
+            'data-error-403': 'Forbidden start.',
+            'data-error-409': 'Order already changed.',
+            'data-error-419': 'Session expired.',
+            'data-generic-error': 'Could not start the trip.',
+            'data-network-error': 'Network down.',
+        },
+        elements: [new FakeElement({ tagName: 'button', attributes: { type: 'submit' } })],
+    });
+    const startButton = new FakeElement({ tagName: 'button', attributes: { 'data-order-start-button': '', type: 'submit' } });
+    const root = new FakeRoot([meta, status, error, form, startForm, startButton]);
 
-    return { meta, status, error, button, form, root };
+    return { meta, status, error, button, form, startForm, startButton, root };
 }
 
 function jsonResponse(status, payload) {
@@ -353,5 +366,29 @@ describe('order arrival helpers', () => {
 
         expect(() => initOrderArriveForms(null)).not.toThrow();
         expect(() => initOrderArriveForms({})).not.toThrow();
+    });
+
+    it('shows the start form after successful arrival', async () => {
+        const { root, form, status, error, button } = createPage();
+
+        const result = await submitOrderArriveForm(form, {
+            root,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(200, { status: 'arrived' })),
+        });
+
+        expect(result.ok).toBe(true);
+        expect(status.textContent).toBe('arrived');
+        expect(form.hidden).toBe(true);
+        expect(error.hidden).toBe(true);
+
+        // After successful arrival, the start form should be shown and button enabled
+        const startForm = root.querySelector('[data-order-start-form]');
+        const startButton = root.querySelector('[data-order-start-button]');
+
+        expect(startForm).not.toBeNull();
+        expect(startForm.hidden).toBe(false);
+        expect(startButton).not.toBeNull();
+        expect(startButton.disabled).toBe(false);
+        expect(status.textContent).toBe('arrived');
     });
 });
