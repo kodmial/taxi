@@ -350,6 +350,8 @@ export function renderOrderPanel(root, order) {
     setHidden(root, '[data-order-arrive-form]', activeOrder === null || status !== 'accepted');
     setHidden(root, '[data-order-start-form]', activeOrder === null || status !== 'arrived');
     setDisabled(root, '[data-order-start-button]', activeOrder === null || status !== 'arrived');
+    setHidden(root, '[data-order-complete-form]', activeOrder === null || status !== 'in_progress');
+    setDisabled(root, '[data-order-complete-button]', activeOrder === null || status !== 'in_progress');
     const canCancel = activeOrder !== null && ACTIVE_STATUSES.has(status);
     setHidden(root, '[data-order-cancel-form]', !canCancel);
     setDisabled(root, '[data-order-cancel-form] button[type="submit"]', !canCancel);
