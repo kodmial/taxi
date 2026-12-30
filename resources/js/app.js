@@ -1,3 +1,4 @@
+import { initDriverOnlineForms } from './driver-online.js';
 import { initMapElements } from './yandex-maps.js';
 
 const sheetSelector = '[data-sheet]';
@@ -155,4 +156,5 @@ document.querySelectorAll(sheetSelector).forEach((sheet) => {
     }
 });
 
+initDriverOnlineForms(document);
 void initMapElements(document);
