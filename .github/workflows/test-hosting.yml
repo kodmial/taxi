@@ -219,6 +219,8 @@ jobs:
                   sleep 2
                 done
                 echo "Cloudflare quick tunnel DNS did not resolve in time (attempt $attempt): $candidate" >&2
+              else
+                echo "Timed out waiting for Cloudflare tunnel to publish a public URL (attempt $attempt)" >&2
               fi
               stop_tunnel
               sleep 2
