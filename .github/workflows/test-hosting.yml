@@ -120,7 +120,12 @@ jobs:
             echo "Unable to resolve the main JavaScript asset from build/manifest.json" >&2
             exit 1
           fi
-          js_url="${ASSET_URL}/build/${js_file}"
+          cdn_url="https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@assets-build/build/${js_file}"
+          if [ "${ASSET_URL%/}/build/${js_file}" != "$cdn_url" ]; then
+            echo "ASSET_URL does not match expected CDN URL $cdn_url" >&2
+            exit 1
+          fi
+          js_url="$cdn_url"
           ready=false
           for _ in $(seq 1 30); do
             status=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$js_url" || true)
@@ -162,7 +167,6 @@ jobs:
           : > storage/logs/tunnel.log
           url=""
           provider=""
-          cloudflared_bin="$RUNNER_TEMP/cloudflared"
 
           stop_tunnel() {
             if [ -f "$RUNNER_TEMP/tunnel.pid" ]; then
@@ -176,16 +180,16 @@ jobs:
 
           if curl -fsSL --connect-timeout 10 --max-time 120 --retry 3 --retry-delay 2 \
             https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
-            -o "$cloudflared_bin"; then
-            chmod +x "$cloudflared_bin"
+            -o "$RUNNER_TEMP/cloudflared"; then
+            chmod +x "$RUNNER_TEMP/cloudflared"
           else
             echo "Unable to download cloudflared; using Pinggy fallback" >&2
           fi
 
-          if [ -x "$cloudflared_bin" ]; then
+          if [ -x "$RUNNER_TEMP/cloudflared" ]; then
             for attempt in 1 2 3; do
               : > storage/logs/tunnel.log
-              "$cloudflared_bin" tunnel --url http://127.0.0.1:8000 --no-autoupdate \
+              "$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate \
                 > storage/logs/tunnel.log 2>&1 &
               echo $! > "$RUNNER_TEMP/tunnel.pid"
               candidate=""
