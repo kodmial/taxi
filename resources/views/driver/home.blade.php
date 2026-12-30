@@ -52,10 +52,16 @@
                 </form>
             </div>
 
-            <form method="POST" action="{{ route('logout') }}" class="mt-5">
-                @csrf
-                <x-button type="submit" variant="secondary" class="w-full">{{ __('Log out') }}</x-button>
-            </form>
+            <div class="mt-5 space-y-3">
+                <x-button as="a" href="{{ route('driver.profile.show') }}" variant="secondary" class="w-full">
+                    {{ __('Vehicle profile') }}
+                </x-button>
+
+                <form method="POST" action="{{ route('logout') }}">
+                    @csrf
+                    <x-button type="submit" variant="secondary" class="w-full">{{ __('Log out') }}</x-button>
+                </form>
+            </div>
         </x-card>
     </div>
 </x-layouts.app>

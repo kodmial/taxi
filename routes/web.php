@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\DriverOnlineController;
+use App\Http\Controllers\Driver\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -30,5 +31,8 @@ Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.')->g
     Route::post('/online', [DriverOnlineController::class, 'goOnline'])->name('online');
     Route::post('/offline', [DriverOnlineController::class, 'goOffline'])->name('offline');
     Route::get('/', fn () => view('driver.home'))->name('home');
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::post('/profile', [ProfileController::class, 'store'])->name('profile.store');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::get('/{any}', fn () => view('driver.home'))->where('any', '.*');
 });
