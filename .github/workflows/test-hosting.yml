@@ -231,7 +231,7 @@ jobs:
           touch "$GITHUB_WORKSPACE/database/database.sqlite"
           php artisan migrate --force
 
-      - name: Start tunnel with Cloudflare quick tunnel and Pinggy fallback
+      - name: Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback
         id: tunnel
         shell: bash
         run: |
@@ -256,70 +256,72 @@ jobs:
             -o "$RUNNER_TEMP/cloudflared"; then
             chmod +x "$RUNNER_TEMP/cloudflared"
           else
-            echo "Unable to download cloudflared; using Pinggy fallback" >&2
+            echo "Unable to download cloudflared; using Tunnelmole fallback" >&2
           fi
 
           if [ -x "$RUNNER_TEMP/cloudflared" ]; then
-            for attempt in 1 2 3; do
-              : > storage/logs/tunnel.log
-              "$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate \
-                > storage/logs/tunnel.log 2>&1 &
-              echo $! > "$RUNNER_TEMP/tunnel.pid"
-              candidate=""
-              for _ in $(seq 1 30); do
-                if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-                  echo "Cloudflare tunnel exited before publishing a public URL" >&2
-                  break
-                fi
-                candidate=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' storage/logs/tunnel.log \
-                  | grep -Ev '^https://api\.trycloudflare\.com$' | head -n 1 || true)
-                if [ -n "$candidate" ]; then
-                  break
-                fi
-                sleep 2
-              done
-              if [ -n "$candidate" ]; then
-                host="${candidate#https://}"
-                for _ in $(seq 1 15); do
-                  if getent hosts "$host" >/dev/null 2>&1; then
-                    url="$candidate"
-                    provider="cloudflare"
-                    break 2
-                  fi
-                  if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-                    break
-                  fi
-                  sleep 2
-                done
-                echo "Cloudflare quick tunnel DNS did not resolve in time (attempt $attempt): $candidate" >&2
-              else
-                echo "Timed out waiting for Cloudflare tunnel to publish a public URL (attempt $attempt)" >&2
+            : > storage/logs/tunnel.log
+            "$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate \
+              > storage/logs/tunnel.log 2>&1 &
+            echo $! > "$RUNNER_TEMP/tunnel.pid"
+            candidate=""
+            for _ in $(seq 1 30); do
+              if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
+                echo "Cloudflare tunnel exited before publishing a public URL" >&2
+                break
               fi
-              stop_tunnel
+              candidate=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' storage/logs/tunnel.log \
+                | grep -Ev '^https://api\.trycloudflare\.com$' | head -n 1 || true)
+              if [ -n "$candidate" ]; then
+                break
+              fi
               sleep 2
             done
+            if [ -n "$candidate" ]; then
+              host="${candidate#https://}"
+              echo "Waiting for Cloudflare quick tunnel DNS to resolve: $candidate"
+              for _ in $(seq 1 120); do
+                if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
+                  echo "Cloudflare tunnel exited while waiting for DNS" >&2
+                  break
+                fi
+                dns=$(curl -fsS --max-time 10 -H 'accept: application/dns-json' \
+                  "https://cloudflare-dns.com/dns-query?name=${host}&type=A" || true)
+                if echo "$dns" | grep -Eq '"Status"[[:space:]]*:[[:space:]]*0'; then
+                  url="$candidate"
+                  provider="cloudflare"
+                  break
+                fi
+                sleep 3
+              done
+              if [ -z "$url" ]; then
+                echo "Cloudflare quick tunnel DNS did not resolve in time: $candidate" >&2
+              fi
+            else
+              echo "Timed out waiting for Cloudflare tunnel to publish a public URL" >&2
+            fi
+            if [ -z "$url" ]; then
+              stop_tunnel
+            fi
           fi
 
           if [ -z "$url" ]; then
-            echo "Cloudflare quick tunnel unavailable; falling back to Pinggy" >&2
+            echo "Cloudflare quick tunnel unavailable; falling back to Tunnelmole" >&2
             : > storage/logs/tunnel.log
-            ssh -T -p 443 \
-              -o StrictHostKeyChecking=no \
-              -o UserKnownHostsFile=/dev/null \
-              -o BatchMode=yes \
-              -o ConnectTimeout=15 \
-              -o ServerAliveInterval=15 \
-              -o ServerAliveCountMax=4 \
-              -o ExitOnForwardFailure=yes \
-              -R0:localhost:8000 a.pinggy.io > storage/logs/tunnel.log 2>&1 &
+            if ! npm install -g tunnelmole > storage/logs/tunnelmole-install.log 2>&1; then
+              echo "Unable to install Tunnelmole" >&2
+              cat storage/logs/tunnelmole-install.log >&2 || true
+              exit 1
+            fi
+            tunnelmole 8000 > storage/logs/tunnel.log 2>&1 &
             echo $! > "$RUNNER_TEMP/tunnel.pid"
             for _ in $(seq 1 60); do
               if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-                echo "Pinggy tunnel exited before publishing a public URL" >&2
+                echo "Tunnelmole tunnel exited before publishing a public URL" >&2
                 cat storage/logs/tunnel.log >&2 || true
                 exit 1
               fi
-              url=$(grep -Eo 'https://[a-z0-9-]+\.run\.pinggy-free\.link' storage/logs/tunnel.log \
+              url=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.tunnelmole\.net' storage/logs/tunnel.log \
                 | head -n 1 || true)
               if [ -n "$url" ]; then
                 break
@@ -327,11 +329,11 @@ jobs:
               sleep 2
             done
             if [ -z "$url" ]; then
-              echo "Timed out waiting for Pinggy tunnel to publish a public URL" >&2
+              echo "Timed out waiting for Tunnelmole tunnel to publish a public URL" >&2
               cat storage/logs/tunnel.log >&2 || true
               exit 1
             fi
-            provider="pinggy"
+            provider="tunnelmole"
           fi
 
           echo "base_url=$url" >> "$GITHUB_OUTPUT"
@@ -371,7 +373,7 @@ jobs:
           set -euo pipefail
           health_ok=false
           for _ in $(seq 1 60); do
-            status=$(curl -sS -A "$MOBILE_USER_AGENT" -H "X-Pinggy-No-Screen: true" -o "$RUNNER_TEMP/public-health.json" -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
+            status=$(curl -sS -A "$MOBILE_USER_AGENT" -o "$RUNNER_TEMP/public-health.json" -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
             if [ "$status" = "200" ] && php -r '$data = json_decode(file_get_contents($argv[1]), true); exit(($data["status"] ?? null) === "ok" ? 0 : 1);' "$RUNNER_TEMP/public-health.json"; then
               health_ok=true
               break
@@ -388,7 +390,7 @@ jobs:
           root_status=""
           root_has_shell=false
           for _ in $(seq 1 12); do
-            root_status=$(curl -sS -A "$MOBILE_USER_AGENT" -H "X-Pinggy-No-Screen: true" -o "$RUNNER_TEMP/public-root.html" -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/" || true)
+            root_status=$(curl -sS -A "$MOBILE_USER_AGENT" -o "$RUNNER_TEMP/public-root.html" -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/" || true)
             if [ "$root_status" = "200" ] && grep -Eq 'data-role=|id="main-content"|app-shell' "$RUNNER_TEMP/public-root.html"; then
               root_has_shell=true
               break
@@ -449,12 +451,12 @@ jobs:
               exit 1
             fi
             if ! kill -0 "$tunnel_pid" 2>/dev/null; then
-              echo "Cloudflare tunnel exited unexpectedly; stopping test hosting" >&2
+              echo "Public tunnel exited unexpectedly; stopping test hosting" >&2
               exit 1
             fi
             healthy=false
             for _ in $(seq 1 12); do
-              status=$(curl -sS -A "$MOBILE_USER_AGENT" -H "X-Pinggy-No-Screen: true" -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
+              status=$(curl -sS -A "$MOBILE_USER_AGENT" -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
               if [ "$status" = "200" ]; then
                 healthy=true
                 break
@@ -485,7 +487,7 @@ jobs:
             fi
           done
           pkill -f 'cloudflared tunnel --url http://127.0.0.1:8000' 2>/dev/null || true
-          pkill -f 'pinggy.io' 2>/dev/null || true
+          pkill -f 'tunnelmole 8000' 2>/dev/null || true
           pkill -f 'php -S 127.0.0.1:8000' 2>/dev/null || true
           pkill -f 'artisan serve --host=127.0.0.1 --port=8000' 2>/dev/null || true
           rm -f "$GITHUB_WORKSPACE/database/database.sqlite"
