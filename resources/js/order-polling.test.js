@@ -106,6 +106,11 @@ class FakeElement {
     dispatch(type, event = {}) {
         (this.listeners.get(type) || []).forEach((listener) => listener(event));
     }
+
+    dispatchEvent(event) {
+        (this.listeners.get(event?.type) || []).forEach((listener) => listener(event));
+        return true;
+    }
 }
 
 class FakeDocument extends FakeElement {
@@ -1277,6 +1282,26 @@ describe('driver active order page polling', () => {
         expect(controller.markers.get(ORDER_MARKER_CLIENT_ID).coords).toEqual([55.71, 37.61]);
         expect(location.assign).not.toHaveBeenCalled();
         expect(poller.isRunning()).toBe(true);
+
+        poller.stop();
+    });
+
+    it('emits taxi:order:updated on the document so dependent controllers stay in sync', async () => {
+        const { document, scheduler, poller } = createActiveHarness([
+            { order: fullOrder({ status: 'accepted' }) },
+            { order: fullOrder({ status: 'in_progress' }) },
+        ]);
+        const updates = [];
+        document.addEventListener('taxi:order:updated', (event) => {
+            updates.push(event.detail);
+        });
+
+        await scheduler.runNext();
+        await scheduler.runNext();
+
+        expect(updates).toHaveLength(2);
+        expect(updates[0].status).toBe('accepted');
+        expect(updates[1].status).toBe('in_progress');
 
         poller.stop();
     });
