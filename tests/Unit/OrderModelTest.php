@@ -24,6 +24,22 @@ class OrderModelTest extends TestCase
         $this->assertSame('cancelled', OrderStatus::Cancelled->value);
     }
 
+    public function test_order_status_knows_which_statuses_are_active(): void
+    {
+        $this->assertSame([
+            'new',
+            'accepted',
+            'arrived',
+            'in_progress',
+        ], OrderStatus::activeValues());
+
+        foreach (OrderStatus::cases() as $status) {
+            $expected = in_array($status->value, ['new', 'accepted', 'arrived', 'in_progress'], true);
+
+            $this->assertSame($expected, $status->isActive(), $status->value);
+        }
+    }
+
     public function test_order_declares_expected_casts(): void
     {
         $casts = (new Order)->getCasts();

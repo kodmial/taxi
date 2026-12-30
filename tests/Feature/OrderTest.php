@@ -97,17 +97,14 @@ class OrderTest extends TestCase
 
     public function test_available_for_driver_scope_returns_only_new_unassigned_orders(): void
     {
-        $client = User::factory()->client()->create();
-        $driver = User::factory()->driver()->create();
-
-        $available = Order::factory()->newOrder()->for($client, 'client')->create(['driver_id' => null]);
-        $secondAvailable = Order::factory()->newOrder()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->newOrder()->for($client, 'client')->create(['driver_id' => $driver->id]);
-        Order::factory()->accepted()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->accepted()->for($client, 'client')->create(['driver_id' => $driver->id]);
-        Order::factory()->arrived()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->completed()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->cancelled()->for($client, 'client')->create(['driver_id' => null]);
+        $available = Order::factory()->newOrder()->create(['driver_id' => null]);
+        $secondAvailable = Order::factory()->newOrder()->create(['driver_id' => null]);
+        Order::factory()->newOrder()->create(['driver_id' => User::factory()->driver()->create()->id]);
+        Order::factory()->accepted()->create(['driver_id' => null]);
+        Order::factory()->accepted()->create(['driver_id' => User::factory()->driver()->create()->id]);
+        Order::factory()->arrived()->create(['driver_id' => null]);
+        Order::factory()->completed()->create(['driver_id' => null]);
+        Order::factory()->cancelled()->create(['driver_id' => null]);
 
         $ids = Order::query()->availableForDriver()->pluck('id')->all();
 
@@ -116,9 +113,8 @@ class OrderTest extends TestCase
 
     public function test_available_for_driver_scope_can_be_chained(): void
     {
-        $client = User::factory()->client()->create();
-        $available = Order::factory()->newOrder()->for($client, 'client')->create(['driver_id' => null]);
-        Order::factory()->newOrder()->for($client, 'client')->create(['driver_id' => User::factory()->driver()->create()->id]);
+        $available = Order::factory()->newOrder()->create(['driver_id' => null]);
+        Order::factory()->newOrder()->create(['driver_id' => User::factory()->driver()->create()->id]);
 
         $this->assertTrue($available->is(Order::availableForDriver()->first()));
         $this->assertSame([$available->id], Order::availableForDriver()->pluck('id')->all());

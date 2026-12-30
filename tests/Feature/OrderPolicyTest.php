@@ -50,11 +50,12 @@ class OrderPolicyTest extends TestCase
     public function test_client_cannot_view_order_through_driver_assignment(): void
     {
         $client = User::factory()->client()->create();
+        $otherClient = User::factory()->client()->create();
         $driver = User::factory()->driver()->create();
         $order = Order::factory()->for($client, 'client')->create(['driver_id' => $driver->id]);
 
         $this->assertTrue(Gate::forUser($client)->allows('view', $order));
-        $this->assertFalse(Gate::forUser($driver)->allows('view', Order::factory()->for($client, 'client')->create(['driver_id' => null])));
+        $this->assertFalse(Gate::forUser($driver)->allows('view', Order::factory()->for($otherClient, 'client')->create(['driver_id' => null])));
     }
 
     public function test_only_clients_can_create_orders(): void
