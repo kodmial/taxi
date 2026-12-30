@@ -87,36 +87,29 @@ class Order extends Model
         }
 
         $connection = $this->getConnection();
-        $state = [
-            'attributes' => $this->getAttributes(),
-            'original' => $this->original,
-            'changes' => $this->changes,
-            'classCastCache' => $this->classCastCache,
-            'attributeCastCache' => $this->attributeCastCache,
-            'previous' => $this->previous,
-            'exists' => $this->exists,
-            'wasRecentlyCreated' => $this->wasRecentlyCreated,
-        ];
 
         for ($attempt = 1; ; $attempt++) {
             try {
-                return $connection->transaction($save);
+                $connection->beginTransaction();
+                break;
             } catch (Throwable $exception) {
                 if (! $this->isSqliteBusyException($exception) || $attempt >= 10) {
                     throw $exception;
                 }
 
-                $this->setRawAttributes($state['attributes'], false);
-                $this->original = $state['original'];
-                $this->changes = $state['changes'];
-                $this->classCastCache = $state['classCastCache'];
-                $this->attributeCastCache = $state['attributeCastCache'];
-                $this->previous = $state['previous'];
-                $this->exists = $state['exists'];
-                $this->wasRecentlyCreated = $state['wasRecentlyCreated'];
-
                 usleep($attempt * 100_000);
             }
+        }
+
+        try {
+            $saved = $save();
+            $connection->commit();
+
+            return $saved;
+        } catch (Throwable $exception) {
+            $connection->rollBack();
+
+            throw $exception;
         }
     }
 
