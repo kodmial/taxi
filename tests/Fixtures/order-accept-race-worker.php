@@ -44,8 +44,16 @@ if ($role === 'holder') {
         }
     });
 } else {
-    DB::connection()->beforeStartingTransaction(function () use ($syncDirectory): void {
-        touch($syncDirectory.'/contender-locked');
+    $paused = false;
+
+    Order::retrieved(function (Order $order) use ($syncDirectory, &$paused): void {
+        if ($paused) {
+            return;
+        }
+
+        $paused = true;
+
+        touch($syncDirectory.'/contender-order-lock');
     });
 }
 

@@ -70,7 +70,7 @@ class OrderAcceptanceConcurrencyTest extends TestCase
 
             $contender = $this->workerProcess($order->id, $contenderDriver->id, 'contender');
             $contender->start();
-            $this->waitForBarrierFile('contender-locked', $contender);
+            $this->waitForBarrierFile('contender-order-lock', $contender);
 
             touch($this->temporaryDirectory.'/release');
 
@@ -128,7 +128,7 @@ class OrderAcceptanceConcurrencyTest extends TestCase
 
             $contender = $this->workerProcess($secondOrder->id, $driver->id, 'contender');
             $contender->start();
-            $this->waitForBarrierFile('contender-locked', $contender);
+            $this->waitForBarrierFile('contender-order-lock', $contender);
 
             touch($this->temporaryDirectory.'/release');
 
