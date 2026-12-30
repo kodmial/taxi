@@ -49,7 +49,7 @@ class OrderAcceptanceTest extends TestCase
             ->create(['driver_id' => null]);
 
         $response = $this->actingAs($driver)
-            ->postJson("/api/orders/{$order->id}/accept")
+            ->postEmptyJson("/api/orders/{$order->id}/accept")
             ->assertOk()
             ->assertHeader('Content-Type', 'application/json')
             ->assertJsonPath('id', $order->id)
@@ -118,7 +118,7 @@ class OrderAcceptanceTest extends TestCase
         $before = $this->orderRow($order);
 
         $this->actingAs($driver)
-            ->postJson("/api/orders/{$order->id}/accept")
+            ->postEmptyJson("/api/orders/{$order->id}/accept")
             ->assertStatus(409)
             ->assertHeader('Content-Type', 'application/json')
             ->assertJsonStructure(['message'])
@@ -146,7 +146,7 @@ class OrderAcceptanceTest extends TestCase
             $before = $this->orderRow($target);
 
             $this->actingAs($driver)
-                ->postJson("/api/orders/{$target->id}/accept")
+                ->postEmptyJson("/api/orders/{$target->id}/accept")
                 ->assertStatus(409)
                 ->assertJsonPath('message', "Driver [{$driver->id}] already has an active order.");
 
@@ -163,7 +163,7 @@ class OrderAcceptanceTest extends TestCase
             $before = $this->orderRow($order);
 
             $this->actingAs($driver)
-                ->postJson("/api/orders/{$order->id}/accept")
+                ->postEmptyJson("/api/orders/{$order->id}/accept")
                 ->assertStatus(409)
                 ->assertHeader('Content-Type', 'application/json')
                 ->assertJsonStructure(['message']);
@@ -182,7 +182,7 @@ class OrderAcceptanceTest extends TestCase
         $beforeOther = $this->orderRow($assignedToOther);
 
         $this->actingAs($driver)
-            ->postJson("/api/orders/{$assignedToOther->id}/accept")
+            ->postEmptyJson("/api/orders/{$assignedToOther->id}/accept")
             ->assertStatus(409)
             ->assertJsonPath('message', 'Order is not available for acceptance.');
 
@@ -192,7 +192,7 @@ class OrderAcceptanceTest extends TestCase
         $beforeSelf = $this->orderRow($assignedToSelf);
 
         $this->actingAs($driver)
-            ->postJson("/api/orders/{$assignedToSelf->id}/accept")
+            ->postEmptyJson("/api/orders/{$assignedToSelf->id}/accept")
             ->assertStatus(409);
 
         $this->assertSame($beforeSelf, $this->orderRow($assignedToSelf));
