@@ -83,12 +83,8 @@ class OrderController extends Controller
     private function validateAcceptPayload(Request $request): void
     {
         $raw = $request->getContent();
-        $trimmed = ltrim($raw);
-        $contentType = strtolower((string) $request->header('Content-Type', ''));
-        $isJsonContentType = str_contains($contentType, '/json') || str_contains($contentType, '+json');
-        $looksLikeJson = str_starts_with($trimmed, '{') || str_starts_with($trimmed, '[');
 
-        if ($trimmed === '' || (! $isJsonContentType && ! $looksLikeJson)) {
+        if (ltrim($raw) === '') {
             return;
         }
 

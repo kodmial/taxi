@@ -54,6 +54,14 @@ class OrderAcceptanceService
                     ->whereNull('driver_id')
                     ->where('status', OrderStatus::New->value)
                     ->update(['driver_id' => $lockedDriver->getKey()]);
+
+                if ($updated === 0) {
+                    throw OrderAcceptanceConflictException::unavailable();
+                }
+
+                $lockedOrder->refresh();
+
+                $this->statuses->transition($lockedOrder, OrderStatus::Accepted);
             } catch (UniqueConstraintViolationException $exception) {
                 if ($this->isActiveDriverConflict($exception)) {
                     throw ActiveOrderExistsException::forDriver($lockedDriver->getKey());
@@ -61,14 +69,6 @@ class OrderAcceptanceService
 
                 throw $exception;
             }
-
-            if ($updated === 0) {
-                throw OrderAcceptanceConflictException::unavailable();
-            }
-
-            $lockedOrder->refresh();
-
-            $this->statuses->transition($lockedOrder, OrderStatus::Accepted);
 
             $order->setRawAttributes($lockedOrder->getAttributes(), true);
 

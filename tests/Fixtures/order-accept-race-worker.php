@@ -44,7 +44,9 @@ if ($role === 'holder') {
         }
     });
 } else {
-    touch($syncDirectory.'/contender-started');
+    DB::connection()->beforeStartingTransaction(function () use ($syncDirectory): void {
+        touch($syncDirectory.'/contender-locked');
+    });
 }
 
 try {
