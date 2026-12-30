@@ -30,7 +30,10 @@
         ? config("pwa.{$resolvedRole}")
         : null;
     $pwaManifest = is_array($pwaConfig) ? ($pwaConfig['manifest'] ?? null) : null;
-    $hasPwaHead = is_string($pwaManifest) && file_exists(public_path(ltrim($pwaManifest, '/')));
+    $hasPwaHead = is_string($pwaManifest) && (
+        file_exists(public_path(ltrim($pwaManifest, '/')))
+        || file_exists(resource_path('pwa/'.basename($pwaManifest)))
+    );
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
