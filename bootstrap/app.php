@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\HealthController;
 use App\Http\Middleware\EnsureUserHasRole;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\User;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -27,6 +28,10 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
             \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
         );
+        $middleware->prepend(
+            SecurityHeaders::class,
+        );
+
         $middleware->prependToPriorityList(
             \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
             EnsureUserHasRole::class,
