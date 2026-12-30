@@ -371,6 +371,14 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
     }
 
     if (!geolocation || typeof geolocation.watchPosition !== 'function') {
+        if (mapReadyTarget) {
+            try {
+                mapReadyTarget.removeEventListener?.('taxi:map:initialized', onMapInitialized);
+            } catch {
+                // Ignore cleanup failures.
+            }
+        }
+
         setError(GEOLOCATION_UNAVAILABLE_MESSAGE);
         return null;
     }
