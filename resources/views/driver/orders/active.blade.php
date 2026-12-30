@@ -1,3 +1,24 @@
+@php
+    $clientLocation = $order->client?->location;
+    $clientMarkers = [];
+
+    if ($clientLocation !== null) {
+        $clientMarkers[] = [
+            'id' => 'order-client',
+            'coords' => [(float) $clientLocation->latitude, (float) $clientLocation->longitude],
+            'properties' => [
+                'hintContent' => __('Client'),
+                'balloonContent' => __('Client location'),
+            ],
+            'options' => [
+                'preset' => 'islands#redIcon',
+            ],
+        ];
+    }
+
+    $status = $order->status->value;
+@endphp
+
 <x-layouts.app :title="__('Active order')" role="driver">
     <x-slot:header>
         <div class="flex w-full min-w-0 items-center justify-between gap-3">
@@ -8,14 +29,59 @@
         </div>
     </x-slot:header>
 
-    <div class="min-w-0 max-w-full space-y-4" data-driver-active-order-page>
-        <x-card padding="lg">
-            <h2 class="text-2xl font-bold tracking-tight">{{ __('Active order') }}</h2>
-            <p class="mt-2 text-sm text-taxi-muted" data-driver-active-order-placeholder>
-                {{ __('Active order details will appear here.') }}
-            </p>
+    <div
+        class="min-w-0 max-w-full space-y-4"
+        data-driver-active-order-page
+        data-driver-home-url="{{ route('driver.home', [], false) }}"
+        data-order-endpoint="{{ route('orders.active', [], false) }}"
+        data-order-poll
+        data-order-poll-state="idle"
+        data-location-track
+    >
+        <p class="text-sm text-taxi-danger" data-location-error role="alert" hidden></p>
 
-            <div class="mt-5 space-y-3">
+        <x-card padding="sm">
+            <x-map
+                height="h-64"
+                :center="[(float) $order->pickup_lat, (float) $order->pickup_lng]"
+                :markers="$clientMarkers"
+                :label="__('Order map')"
+                data-order-map
+            />
+        </x-card>
+
+        <x-card
+            padding="lg"
+            data-order-panel
+            data-order-state="active"
+            data-order-id="{{ $order->id }}"
+        >
+            <div class="flex items-start justify-between gap-3">
+                <h2 class="text-2xl font-bold tracking-tight">{{ __('Active order') }}</h2>
+                <span
+                    class="rounded-full bg-taxi-yellow-soft px-3 py-1 text-xs font-semibold text-taxi-ink"
+                    data-order-status="{{ $status }}"
+                >{{ $status }}</span>
+            </div>
+
+            <p class="mt-2 text-sm text-taxi-muted" data-order-empty hidden>{{ __('No active order yet.') }}</p>
+
+            <dl class="mt-4 space-y-3 text-sm" data-order-details>
+                <div class="flex items-start justify-between gap-3">
+                    <dt class="shrink-0 text-taxi-muted">{{ __('Pickup') }}</dt>
+                    <dd class="min-w-0 text-right font-medium" data-order-pickup-address>{{ $order->pickup_address }}</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3">
+                    <dt class="shrink-0 text-taxi-muted">{{ __('Destination') }}</dt>
+                    <dd class="min-w-0 text-right font-medium" data-order-destination-address>{{ $order->destination_address }}</dd>
+                </div>
+            </dl>
+
+            <p class="mt-3 text-sm text-taxi-danger" data-order-error role="alert" hidden></p>
+        </x-card>
+
+        <x-card padding="lg">
+            <div class="space-y-3">
                 <x-button as="a" href="{{ route('driver.profile.show') }}" variant="secondary" class="w-full">
                     {{ __('Vehicle profile') }}
                 </x-button>
