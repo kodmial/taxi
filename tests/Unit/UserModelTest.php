@@ -9,7 +9,7 @@ class UserModelTest extends TestCase
 {
     public function test_user_declares_expected_casts(): void
     {
-        $casts = (new User())->getCasts();
+        $casts = (new User)->getCasts();
 
         $this->assertSame('datetime', $casts['email_verified_at']);
         $this->assertSame('hashed', $casts['password']);
@@ -17,7 +17,7 @@ class UserModelTest extends TestCase
 
     public function test_user_mass_assignment_and_hidden_attributes(): void
     {
-        $user = new User();
+        $user = new User;
         $user->fill([
             'name' => 'Test User',
             'email' => 'test@example.com',

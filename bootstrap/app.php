@@ -2,10 +2,13 @@
 
 use App\Http\Controllers\HealthController;
 use App\Http\Middleware\EnsureUserHasRole;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\User;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -24,11 +27,15 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->appendToPriorityList(
-            \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
-            \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+            AuthenticatesRequests::class,
+            PreventRequestForgery::class,
         );
+        $middleware->prepend(
+            SecurityHeaders::class,
+        );
+
         $middleware->prependToPriorityList(
-            \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+            PreventRequestForgery::class,
             EnsureUserHasRole::class,
         );
 

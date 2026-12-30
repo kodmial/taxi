@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\OrderStatus;
 use App\Exceptions\InvalidOrderTransitionException;
 use App\Models\Order;
+use Illuminate\Support\Facades\DB;
 
 class OrderStatusService
 {
@@ -29,7 +30,7 @@ class OrderStatusService
      */
     public function transition(Order $order, OrderStatus $to): Order
     {
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($order, $to) {
+        return DB::transaction(function () use ($order, $to) {
             $fresh = Order::query()
                 ->lockForUpdate()
                 ->findOrFail($order->getKey());
