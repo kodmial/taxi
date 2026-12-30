@@ -118,3 +118,32 @@ a missing shell marker, broken assets, or invalid required fields, reporting the
 URL, HTTP status, and body fragment. Successful output is also appended to
 `$GITHUB_STEP_SUMMARY` in GitHub Actions.
 
+## Docker (production image)
+
+The repository includes a production `Dockerfile` with Node and Composer build
+stages, production PHP dependencies, a built Vite bundle, an entrypoint, and a
+healthcheck. The image is self-contained and does not require any hosting
+platform account or external database.
+
+```sh
+docker build -t taxi:local .
+docker run --rm -p 8000:8000 \
+  -e APP_KEY="base64:$(openssl rand -base64 32)" \
+  -v taxi-data:/var/lib/taxi \
+  taxi:local
+```
+
+The entrypoint creates the SQLite directory, runs `php artisan migrate --force`,
+builds the config, route, and view caches, and starts Laravel on
+`0.0.0.0:$PORT` (default `8000`). Set `PORT` and remap the host port to override
+it, for example `-e PORT=8080 -p 18080:8080`. The database lives at
+`/var/lib/taxi/database.sqlite` on the `/var/lib/taxi` volume, so records survive
+container restarts and recreated containers that reuse the same volume.
+`GET /health` returns HTTP 200 with JSON `status=ok`; the image healthcheck uses
+that endpoint.
+
+CI runs `bash scripts/docker-smoke-test.sh` in the **Docker production smoke**
+job. The script builds the image, starts a container with a volume, verifies
+`GET /health`, generated config/route/view caches, writes a SQLite record,
+recreates the container with the same volume, and verifies the record persisted.
+

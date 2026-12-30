@@ -159,3 +159,14 @@ jobs:
             coverage/js
           if-no-files-found: ignore
           retention-days: 7
+
+  docker:
+    name: Docker production smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build and smoke-test production container
+        run: bash scripts/docker-smoke-test.sh
