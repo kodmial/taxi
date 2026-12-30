@@ -154,7 +154,7 @@ class ClientHomeTest extends TestCase
         }
     }
 
-    public function test_active_order_redirect_target_opens_as_a_stub_without_creation_form(): void
+    public function test_active_order_redirect_target_opens_active_order_page_without_creation_form(): void
     {
         $client = User::factory()->client()->create();
         $order = Order::factory()
@@ -167,8 +167,10 @@ class ClientHomeTest extends TestCase
         $response->assertOk()
             ->assertSee('data-client-active-order-page', false)
             ->assertSee('Active order')
-            ->assertSee('Active order details will appear here.')
-            ->assertSee('data-client-active-order-placeholder', false)
+            ->assertSee('data-order-status="new"', false)
+            ->assertSee('data-order-id="'.$order->id.'"', false)
+            ->assertDontSee('data-client-active-order-placeholder', false)
+            ->assertDontSee('Active order details will appear here.')
             ->assertDontSee('data-address-form', false)
             ->assertDontSee('data-address-submit', false)
             ->assertDontSee('name="pickup_address"', false)
