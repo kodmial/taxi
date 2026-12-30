@@ -198,6 +198,13 @@ export async function submitOrderArriveForm(form, options = {}) {
 
     showArriveError(form, '', root);
     applyArrivedStatus(root, result.payload?.status || 'arrived');
+    // Show the start form/button for the new arrived status
+    queryAll(root, '[data-order-start-form]').forEach((form) => {
+        form.hidden = false;
+    });
+    queryAll(root, '[data-order-start-button]').forEach((button) => {
+        button.disabled = false;
+    });
     options.onArrived?.(result.payload, result);
 
     return result;

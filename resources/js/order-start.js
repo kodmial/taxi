@@ -204,6 +204,13 @@ export async function submitOrderStartForm(form, options = {}) {
 
     showStartError(form, '', root);
     applyStartedStatus(root, result.payload?.status || 'in_progress');
+    // Show the complete form/button for the new in-progress status
+    queryAll(root, '[data-order-complete-form]').forEach((form) => {
+        form.hidden = false;
+    });
+    queryAll(root, '[data-order-complete-button]').forEach((button) => {
+        button.disabled = false;
+    });
     options.onStarted?.(result.payload, result);
 
     return result;
@@ -212,7 +219,41 @@ export async function submitOrderStartForm(form, options = {}) {
 const inFlightForms = new WeakSet();
 
 export function initOrderStartForms(root = typeof document !== 'undefined' ? document : null, options = {}) {
-    queryAll(root, '[data-order-start-form]').forEach((form) => {
+    const forms = queryAll(root, '[data-order-start-form]');
+
+    if (forms.length === 0) {
+        return;
+    }
+
+    // Use event delegation on root when root supports addEventListener (e.g. document).
+    // This ensures that forms added dynamically after page load also get submit handlers.
+    if (root && typeof root.addEventListener === 'function') {
+        const handler = (event) => {
+            const form = event.target.closest('[data-order-start-form]');
+            if (!form) {
+                return;
+            }
+
+            event.preventDefault();
+
+            if (inFlightForms.has(form)) {
+                return;
+            }
+
+            inFlightForms.add(form);
+
+            void submitOrderStartForm(form, { ...options, root }).finally(() => {
+                inFlightForms.delete(form);
+            });
+        };
+
+        root.addEventListener('submit', handler);
+        return;
+    }
+
+    // Fall back to attaching listeners to individual forms (for test environments
+    // where root may not have addEventListener).
+    forms.forEach((form) => {
         form.addEventListener('submit', (event) => {
             event.preventDefault();
 
