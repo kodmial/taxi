@@ -26,10 +26,10 @@ class DriverOnlineTest extends TestCase
      */
     private function postEmptyJson(string $uri): TestResponse
     {
-        return $this->call('POST', $uri, [], [], [], [
-            'HTTP_ACCEPT' => 'application/json',
-            'CONTENT_TYPE' => 'application/json',
-        ], '{}');
+        return $this->call('POST', $uri, [], [], [], $this->transformHeadersToServerVars([
+            'Accept' => 'application/json',
+            'Content-Type' => 'application/json',
+        ]), '{}');
     }
 
     public function test_users_table_has_boolean_is_online_column_with_false_default(): void
