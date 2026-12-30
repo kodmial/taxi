@@ -127,6 +127,41 @@ Coverage reports are written to `coverage/php/clover.xml`, `coverage/php/html`, 
 
 **Definition of Done (DoD):** new or changed behavior must be covered by tests. The 80% threshold is a global aggregated CI gate, not a per-task quota.
 
+## Mobile UI (UI-01)
+
+Mobile screens use a full-screen Yandex.Taxi-inspired layout: a full-bleed map
+with an absolute bottom sheet/card, overlay map status, large thumb-zone actions
+(minimum 44x44 px), and `env(safe-area-inset-*)` padding for notched devices.
+The INFRA-02 design tokens live in `resources/css/app.css`.
+
+Playwright covers these routes and states at 360, 390, and 430 px widths:
+
+- `/login` and `/register`
+- `/client` (no active order)
+- `/client/orders/active` (accepted and newly created orders; no-active orders redirect to `/client`)
+- `/driver` (offline, online, and active order redirecting to `/driver/orders/active`)
+- `/driver/orders/active` (accepted, arrived, and in-progress orders)
+- `/driver/profile` (empty and filled vehicle profiles)
+
+The test verifies no horizontal scroll, visible/clickable critical controls,
+thumb-zone CTA bounds, safe-area/full-screen map classes, and compares every
+screen against committed screenshot baselines in `tests/Browser/baselines/`.
+
+```sh
+# Runs as part of the PHP test/coverage gate and via the dedicated script
+php artisan test --filter=MobileUiPlaywrightTest
+npm run test:mobile-ui
+
+# Regenerate committed baselines after intentional UI changes, then review the diff
+npm run update:mobile-ui-baselines
+```
+
+`npm ci`/`npm install` runs the guarded `postinstall` helper
+(`scripts/ensure-playwright-browser.mjs`): it reuses a system Chrome/Chromium
+when available and only downloads Playwright Chromium on CI when no browser is
+installed. This keeps the check wired into existing CI commands without editing
+`.github/workflows/**`.
+
 ## Temporary test hosting (GitHub Actions)
 
 A manual workflow runs the whole Laravel app with a production Vite build and a

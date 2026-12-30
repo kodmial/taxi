@@ -79,6 +79,8 @@ class ClientHomeTest extends TestCase
             ->assertSee('data-address-error', false)
             ->assertSee('data-address-feedback', false)
             ->assertSee('data-address-submit', false)
+            ->assertSee('id="client-order-form"', false)
+            ->assertSee('form="client-order-form"', false)
             ->assertSee('data-client-order-card', false)
             ->assertSee('data-order-poll', false)
             ->assertSee('data-order-panel', false)
