@@ -1,6 +1,7 @@
 export const DRIVER_ONLINE_CHANGE_EVENT = 'driver:online-change';
 export const DRIVER_ACTIVE_ORDER_EVENT = 'driver:active-order';
 export const DRIVER_ORDER_ACCEPTED_EVENT = 'driver:order-accepted';
+export const DRIVER_ORDER_ACCEPT_FAILED_EVENT = 'driver:order-accept-failed';
 
 function createEvent(name, detail) {
     const EventConstructor =

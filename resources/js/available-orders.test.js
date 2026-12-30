@@ -30,10 +30,11 @@ import {
     DRIVER_ACTIVE_ORDER_EVENT,
     DRIVER_ONLINE_CHANGE_EVENT,
     DRIVER_ORDER_ACCEPTED_EVENT,
+    DRIVER_ORDER_ACCEPT_FAILED_EVENT,
     dispatchDriverEvent,
 } from './driver-events.js';
 import { applyOnlineState } from './driver-online.js';
-import { submitOrderAcceptForm } from './order-accept.js';
+import { ORDER_ACCEPT_MESSAGES, submitOrderAcceptForm } from './order-accept.js';
 import { createOrderPoller } from './order-polling.js';
 
 function splitSelector(selector) {
@@ -376,6 +377,11 @@ function createPage({ online = true, activeOrder = false } = {}) {
         attributes: { 'data-available-orders-error': '' },
         hidden: true,
     });
+    const acceptError = new FakeElement('p', {
+        ownerDocument: document,
+        attributes: { 'data-available-orders-accept-error': '' },
+        hidden: true,
+    });
     const empty = new FakeElement('p', {
         ownerDocument: document,
         attributes: { 'data-available-orders-empty': '' },
@@ -399,6 +405,7 @@ function createPage({ online = true, activeOrder = false } = {}) {
 
     panel.appendChild(indicator);
     panel.appendChild(error);
+    panel.appendChild(acceptError);
     panel.appendChild(empty);
     panel.appendChild(list);
     root.appendChild(onlineState);
@@ -424,6 +431,7 @@ function createPage({ online = true, activeOrder = false } = {}) {
         panel,
         indicator,
         error,
+        acceptError,
         empty,
         list,
     };
@@ -1144,5 +1152,191 @@ describe('available orders driver home auto polling', () => {
         expect(page.document.listenerCount(DRIVER_ONLINE_CHANGE_EVENT)).toBe(1);
         expect(page.controller.start()).toBe(page.controller);
         page.controller.dispose();
+    });
+});
+
+describe('available orders accept action integration', () => {
+    it('refreshes AVAIL-01 after a 409 conflict, removes the taken order, and avoids duplicates', async () => {
+        const page = createHarness([
+            [order(1), order(2)],
+            [order(2), order(2)],
+        ]);
+
+        await page.scheduler.runNext();
+        expect(renderedOrderIds(page.list)).toEqual(['1', '2']);
+        expect(page.mapController.markers.size).toBe(2);
+
+        const form = page.list.querySelector('[data-order-accept-form]');
+        const location = { assign: vi.fn() };
+        const acceptFetch = vi.fn().mockResolvedValue(jsonResponse(409, { message: 'Order is not available for acceptance.' }));
+
+        const result = await submitOrderAcceptForm(form, {
+            root: page.document,
+            fetchImpl: acceptFetch,
+            location,
+            redirect: false,
+        });
+
+        expect(result.status).toBe(409);
+        expect(acceptFetch).toHaveBeenCalledTimes(1);
+        expect(page.fetchMock).toHaveBeenCalledTimes(2);
+        expect(page.fetchMock).toHaveBeenLastCalledWith('/api/orders/available', expect.objectContaining({
+            method: 'GET',
+        }));
+        expect(renderedOrderIds(page.list)).toEqual(['2']);
+        expect(page.list.children).toHaveLength(1);
+        expect(page.mapController.markers.has('available-order-1')).toBe(false);
+        expect(page.mapController.markers.has('available-order-2')).toBe(true);
+        expect(page.acceptError.hidden).toBe(false);
+        expect(page.acceptError.textContent).toBe('Order is not available for acceptance.');
+        expect(page.controller.isRunning()).toBe(true);
+        expect(page.controller.getState()).toBe('active');
+        page.controller.dispose();
+    });
+
+    it('handles a rejected fallback refresh after a 409 conflict without an unhandled rejection', async () => {
+        const page = createHarness([[order(1), order(2)]]);
+        await page.scheduler.runNext();
+
+        const form = page.list.querySelector('[data-order-accept-form]');
+        const originalControllerPollNow = page.controller.pollNow;
+        const pollNowSpy = vi.spyOn(page.controller.poller, 'pollNow')
+            .mockRejectedValue(new Error('Refresh failed'));
+        const unhandled = vi.fn();
+        process.on('unhandledRejection', unhandled);
+
+        try {
+            page.controller.pollNow = undefined;
+
+            const result = await submitOrderAcceptForm(form, {
+                root: page.document,
+                fetchImpl: vi.fn().mockResolvedValue(jsonResponse(409, { message: 'Taken.' })),
+                location: { assign: vi.fn() },
+                redirect: false,
+            });
+
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(result.status).toBe(409);
+            expect(pollNowSpy).toHaveBeenCalledTimes(1);
+            expect(unhandled).not.toHaveBeenCalled();
+        } finally {
+            process.off('unhandledRejection', unhandled);
+            page.controller.pollNow = originalControllerPollNow;
+            pollNowSpy.mockRestore();
+            page.controller.dispose();
+        }
+    });
+
+    it('shows clear 403 and 422 messages and refreshes the list without duplicates', async () => {
+        for (const [status, expectedMessage] of [
+            [403, ORDER_ACCEPT_MESSAGES[403]],
+            [422, ORDER_ACCEPT_MESSAGES[422]],
+        ]) {
+            const page = createHarness([
+                [order(1), order(2)],
+                [order(1), order(2)],
+            ]);
+
+            await page.scheduler.runNext();
+            const form = page.list.querySelector('[data-order-accept-form]');
+
+            const result = await submitOrderAcceptForm(form, {
+                root: page.document,
+                fetchImpl: vi.fn().mockResolvedValue(jsonResponse(status, null)),
+                location: { assign: vi.fn() },
+                redirect: false,
+            });
+
+            expect(result.status).toBe(status);
+            expect(page.fetchMock).toHaveBeenCalledTimes(2);
+            expect(page.acceptError.hidden).toBe(false);
+            expect(page.acceptError.textContent).toBe(expectedMessage);
+            expect(renderedOrderIds(page.list)).toEqual(['1', '2']);
+            expect(new Set(renderedOrderIds(page.list)).size).toBe(2);
+            page.controller.dispose();
+        }
+    });
+
+    it('clears the list and markers on successful acceptance and redirects to the active order page', async () => {
+        const page = createHarness([[order(1)]]);
+        await page.scheduler.runNext();
+        const form = page.list.querySelector('[data-order-accept-form]');
+        const location = { assign: vi.fn() };
+
+        const result = await submitOrderAcceptForm(form, {
+            root: page.document,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(200, { id: 1, status: 'accepted' })),
+            location,
+            redirect: true,
+        });
+
+        expect(result.ok).toBe(true);
+        expect(location.assign).toHaveBeenCalledWith('/driver/orders/active');
+        expect(page.controller.isRunning()).toBe(false);
+        expect(page.list.children).toHaveLength(0);
+        expect(page.list.hidden).toBe(true);
+        expect(page.mapController.markers.size).toBe(0);
+        expect(page.scheduler.pendingCount()).toBe(0);
+        expect(page.acceptError.hidden).toBe(true);
+    });
+
+    it('stops polling and resets local state when accepting returns 401', async () => {
+        const page = createHarness([[order(1)]]);
+        await page.scheduler.runNext();
+        const form = page.list.querySelector('[data-order-accept-form]');
+        const location = { assign: vi.fn() };
+
+        const result = await submitOrderAcceptForm(form, {
+            root: page.document,
+            fetchImpl: vi.fn().mockResolvedValue(jsonResponse(401, { message: 'Unauthenticated.' })),
+            location,
+            redirect: false,
+        });
+
+        expect(result.status).toBe(401);
+        expect(location.assign).toHaveBeenCalledWith('/login');
+        expect(page.controller.isRunning()).toBe(false);
+        expect(page.controller.getState()).toBe('stopped');
+        expect(page.list.children).toHaveLength(0);
+        expect(page.list.hidden).toBe(true);
+        expect(page.mapController.markers.size).toBe(0);
+        expect(page.controller.poller.getLastOrders()).toEqual([]);
+        expect(page.scheduler.pendingCount()).toBe(0);
+        expect(page.acceptError.hidden).toBe(true);
+        expect(page.error.hidden).toBe(true);
+    });
+
+    it('renders the accept button with status messages only while online and free', async () => {
+        const page = createHarness([
+            [order(1)],
+            [order(2)],
+        ]);
+
+        await page.scheduler.runNext();
+        const form = page.list.querySelector('[data-order-accept-form]');
+        expect(form).not.toBeNull();
+        expect(form.getAttribute('action')).toBe('/api/orders/1/accept');
+        expect(form.getAttribute('data-error-409')).toBe(ORDER_ACCEPT_MESSAGES[409]);
+        expect(form.getAttribute('data-error-419')).toBe(ORDER_ACCEPT_MESSAGES[419]);
+        expect(form.getAttribute('data-error-422')).toBe(ORDER_ACCEPT_MESSAGES[422]);
+        expect(form.querySelector('button').textContent).toContain('Accept order');
+
+        applyOnlineState(page.document, false);
+        expect(page.document.querySelectorAll('[data-order-accept-form]')).toHaveLength(0);
+        expect(page.controller.isRunning()).toBe(false);
+
+        applyOnlineState(page.document, true);
+        await page.scheduler.runNext();
+        expect(page.list.querySelector('[data-order-accept-form]')).not.toBeNull();
+
+        dispatchDriverEvent(page.document, DRIVER_ACTIVE_ORDER_EVENT, { order: order(9) });
+        expect(page.document.querySelectorAll('[data-order-accept-form]')).toHaveLength(0);
+        expect(page.controller.isRunning()).toBe(false);
+
+        const offline = createHarness([], { online: false });
+        expect(offline.document.querySelectorAll('[data-order-accept-form]')).toHaveLength(0);
+        const busy = createHarness([], { activeOrder: true });
+        expect(busy.document.querySelectorAll('[data-order-accept-form]')).toHaveLength(0);
     });
 });

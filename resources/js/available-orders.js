@@ -1,9 +1,10 @@
 import { redirectToLogin } from './driver-online.js';
-import { initOrderAcceptForms } from './order-accept.js';
+import { initOrderAcceptForms, ORDER_ACCEPT_MESSAGES } from './order-accept.js';
 import {
     DRIVER_ACTIVE_ORDER_EVENT,
     DRIVER_ONLINE_CHANGE_EVENT,
     DRIVER_ORDER_ACCEPTED_EVENT,
+    DRIVER_ORDER_ACCEPT_FAILED_EVENT,
 } from './driver-events.js';
 
 export const AVAILABLE_ORDERS_ENDPOINT = '/api/orders/available';
@@ -368,17 +369,35 @@ export async function fetchAvailableOrders(options = {}) {
 /**
  * Validate a list payload and return only well-formed available orders.
  */
+function dedupeOrders(orders) {
+    const seen = new Set();
+    const unique = [];
+
+    orders.forEach((order) => {
+        const id = String(order.id).trim();
+
+        if (seen.has(id)) {
+            return;
+        }
+
+        seen.add(id);
+        unique.push(order);
+    });
+
+    return unique;
+}
+
 export function normalizeAvailableOrders(data) {
     if (!Array.isArray(data)) {
         return null;
     }
 
-    return data.filter((order) => (
+    return dedupeOrders(data.filter((order) => (
         isObject(order)
         && order.id !== null
         && order.id !== undefined
         && String(order.id).trim() !== ''
-    ));
+    )));
 }
 
 /**
@@ -615,12 +634,14 @@ function createAcceptForm(doc, order, options) {
     form.setAttribute('action', `/api/orders/${encodeURIComponent(orderId)}/accept`);
     form.setAttribute('data-order-accept-form', '');
     form.setAttribute('data-order-id', orderId);
-    form.setAttribute('data-network-error', 'Network error. Please try again.');
-    form.setAttribute('data-error-401', 'Session expired. Reload the page and try again.');
-    form.setAttribute('data-error-403', 'You do not have access to accept this order.');
-    form.setAttribute('data-error-409', 'Order is no longer available.');
-    form.setAttribute('data-error-419', 'Session expired. Reload the page and try again.');
-    form.setAttribute('data-generic-error', 'Could not accept order.');
+    form.setAttribute('data-network-error', ORDER_ACCEPT_MESSAGES.network);
+    form.setAttribute('data-error-401', ORDER_ACCEPT_MESSAGES[401]);
+    form.setAttribute('data-error-403', ORDER_ACCEPT_MESSAGES[403]);
+    form.setAttribute('data-error-404', ORDER_ACCEPT_MESSAGES[404]);
+    form.setAttribute('data-error-409', ORDER_ACCEPT_MESSAGES[409]);
+    form.setAttribute('data-error-419', ORDER_ACCEPT_MESSAGES[419]);
+    form.setAttribute('data-error-422', ORDER_ACCEPT_MESSAGES[422]);
+    form.setAttribute('data-generic-error', ORDER_ACCEPT_MESSAGES.generic);
 
     const button = appendText(doc, form, 'button', options.acceptLabel || 'Accept order', {
         type: 'submit',
@@ -795,7 +816,7 @@ function updateOrderItem(doc, item, order, options) {
 export function renderAvailableOrders(root, orders, options = {}) {
     const panel = resolvePanel(root) || root;
     const list = findList(root, panel);
-    const normalized = Array.isArray(orders) ? orders : [];
+    const normalized = normalizeAvailableOrders(Array.isArray(orders) ? orders : []) ?? [];
 
     if (list) {
         const doc = list.ownerDocument
@@ -1363,12 +1384,31 @@ export function initAvailableOrdersPolling(root = typeof globalThis.document !==
         sync('order-accepted');
     };
 
+    const onOrderAcceptFailed = (event) => {
+        if (event?.detail?.refreshed) {
+            return;
+        }
+
+        if (!poller.isRunning()) {
+            return;
+        }
+
+        try {
+            Promise.resolve(poller.pollNow()).catch(() => {
+                // The poller handles its own error state.
+            });
+        } catch {
+            // The poller handles its own error state.
+        }
+    };
+
     const detachEvents = () => {
         eventTargets.forEach((target) => {
             try {
                 target.removeEventListener?.(DRIVER_ONLINE_CHANGE_EVENT, onOnlineChange);
                 target.removeEventListener?.(DRIVER_ACTIVE_ORDER_EVENT, onActiveOrder);
                 target.removeEventListener?.(DRIVER_ORDER_ACCEPTED_EVENT, onOrderAccepted);
+                target.removeEventListener?.(DRIVER_ORDER_ACCEPT_FAILED_EVENT, onOrderAcceptFailed);
             } catch {
                 // Ignore listener cleanup failures.
             }
@@ -1380,6 +1420,7 @@ export function initAvailableOrdersPolling(root = typeof globalThis.document !==
             target.addEventListener(DRIVER_ONLINE_CHANGE_EVENT, onOnlineChange);
             target.addEventListener(DRIVER_ACTIVE_ORDER_EVENT, onActiveOrder);
             target.addEventListener(DRIVER_ORDER_ACCEPTED_EVENT, onOrderAccepted);
+            target.addEventListener(DRIVER_ORDER_ACCEPT_FAILED_EVENT, onOrderAcceptFailed);
         } catch {
             // Ignore listener registration failures.
         }
