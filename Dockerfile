@@ -6,6 +6,7 @@ ARG SW_GIT_SHA
 ENV SW_GIT_SHA=${SW_GIT_SHA}
 
 WORKDIR /app
+
 COPY package.json package-lock.json ./
 COPY scripts ./scripts
 RUN npm ci
@@ -26,6 +27,8 @@ RUN apt-get update \
         unzip \
     && docker-php-ext-install -j"$(nproc)" bcmath intl mbstring \
     && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd -g 1000 app && useradd -m -u 1000 -g app app
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
@@ -54,10 +57,17 @@ ENV APP_ENV=production \
     PORT=8000 \
     PHP_CLI_SERVER_WORKERS=4
 
+RUN mkdir -p /var/lib/taxi \
+    && chown -R app:app /var/www/html \
+    && chown -R app:app /var/lib/taxi
+
 VOLUME ["/var/lib/taxi"]
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null || exit 1
+
+USER app
 
 ENTRYPOINT ["docker/entrypoint.sh"]

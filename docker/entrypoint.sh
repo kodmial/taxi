@@ -14,6 +14,10 @@ if [ -z "${APP_KEY:-}" ]; then
     exit 1
 fi
 
+# Create directories the app user needs write access to.
+# Ownership is pre-set in the Dockerfile RUN steps (app:app).
+# We only mkdir; chown is not performed from here to keep the script
+# runnable as the non-root app user.
 mkdir -p "$(dirname "$DB_DATABASE")" \
     storage/app/private \
     storage/app/public \
@@ -24,8 +28,13 @@ mkdir -p "$(dirname "$DB_DATABASE")" \
     storage/framework/views \
     storage/logs \
     bootstrap/cache
-touch "$DB_DATABASE"
-chmod -R ug+rwX storage bootstrap/cache "$(dirname "$DB_DATABASE")" 2>/dev/null || true
+
+# Ensure the SQLite database file exists; this is needed for the
+# first run so that php artisan migrate can connect to it.
+# If the file already exists this is a no-op; if it does not exist
+# it will be created with default permissions (the app user should
+# be able to write to the directory thanks to the Dockerfile chown).
+touch "$DB_DATABASE" 2>/dev/null || true
 
 php artisan config:clear
 php artisan migrate --force

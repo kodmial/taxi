@@ -11,6 +11,12 @@ HEALTH_FILE="$(mktemp)"
 APP_KEY="base64:$(openssl rand -base64 32)"
 RECORD="smoke-$(date +%s)-$$"
 
+# Prepare the bind mount volume so the app user (uid 1000) can write to it.
+# Docker bind mounts inherit the host directory's ownership/permissions,
+# so we make the directory world-writable so the non-root app user can
+# create the SQLite file inside /var/lib/taxi.
+chmod 777 "$VOLUME_DIR"
+
 cleanup() {
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     rm -rf "$VOLUME_DIR"
@@ -57,12 +63,37 @@ docker build -t "$IMAGE" "$ROOT_DIR" --build-arg "SW_GIT_SHA=${SW_GIT_SHA}"
 start_container
 wait_for_health
 
+# Verify the process runs as the app user (non-root)
 docker exec "$CONTAINER" sh -c '
     set -eu
-    test -s bootstrap/cache/config.php
-    test -n "$(find bootstrap/cache -maxdepth 1 -name "routes-*.php" -print -quit)"
-    test -n "$(find storage/framework/views -type f -name "*.php" -print -quit)"
+    if [ "$(id -u)" = "0" ]; then
+        echo "FAIL: Process is running as root" >&2
+        exit 1
+    fi
+    if [ "$(whoami)" != "app" ]; then
+        echo "FAIL: Process is running as $(whoami), expected app" >&2
+        exit 1
+    fi
+    echo "PASS: Process runs as non-root user 'app'"
 '
+
+# Verify the application can write to storage and database
+docker exec "$CONTAINER" sh -c '
+    set -eu
+    # Test write to storage
+    touch storage/framework/cache/data/test_write
+    rm -f storage/framework/cache/data/test_write
+    # Test write to database directory (parent of database.sqlite)
+    mkdir -p /var/lib/taxi/test_write
+    rm -rf /var/lib/taxi/test_write
+    echo "PASS: Write access verified"
+'
+
+# Check that config, route and view caches exist
+docker exec "$CONTAINER" sh -c '
+    test -s bootstrap/cache/config.php &&
+    test -n "$(find bootstrap/cache -maxdepth 1 -name routes-*.php -print -quit)" &&
+    test -n "$(find storage/framework/views -type f -name "*.php" -print -quit)"'
 echo "Config, route and view caches were generated"
 
 docker exec -e "RECORD=${RECORD}" "$CONTAINER" php -r '
