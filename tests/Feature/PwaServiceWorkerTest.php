@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Order;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Symfony\Component\Process\Process;
@@ -125,7 +126,6 @@ class PwaServiceWorkerTest extends TestCase
             [$client, '/client'],
             [$driver, '/driver'],
             [$driver, '/driver/profile'],
-            [$driver, '/driver/orders/active'],
         ] as [$user, $url]) {
             $html = $this->actingAs($user)->get($url)->assertOk()->getContent();
 
@@ -135,6 +135,20 @@ class PwaServiceWorkerTest extends TestCase
                 $url,
             );
         }
+
+        Order::factory()
+            ->accepted()
+            ->for($client, 'client')
+            ->for($driver, 'driver')
+            ->create();
+
+        $html = $this->actingAs($driver)->get('/driver/orders/active')->assertOk()->getContent();
+
+        $this->assertStringContainsString(
+            '<meta name="pwa-sw-enabled" content="1">',
+            $html,
+            '/driver/orders/active',
+        );
     }
 
     public function test_pwa_sw_enabled_false_renders_disabled_meta_conflicting_with_no_registration_contract(): void
