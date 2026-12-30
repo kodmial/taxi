@@ -272,6 +272,7 @@ function createPanel() {
     const destination = new FakeElement('dd', { attributes: { 'data-order-destination-address': '' } });
     const empty = new FakeElement('p', { attributes: { 'data-order-empty': '' } });
     const details = new FakeElement('dl', { attributes: { 'data-order-details': '' }, hidden: true });
+    const arriveForm = new FakeElement('form', { attributes: { 'data-order-arrive-form': '' } });
     const error = new FakeElement('p', { attributes: { 'data-order-error': '' }, hidden: true });
     const orderPanel = new FakeElement('div', { attributes: { 'data-order-panel': '' } });
 
@@ -287,6 +288,7 @@ function createPanel() {
     details.appendChild(destination);
     orderPanel.appendChild(empty);
     orderPanel.appendChild(details);
+    orderPanel.appendChild(arriveForm);
     orderPanel.appendChild(error);
     panel.appendChild(map);
     panel.appendChild(orderPanel);
@@ -306,6 +308,7 @@ function createPanel() {
         destination,
         empty,
         details,
+        arriveForm,
         error,
         orderPanel,
     };
@@ -535,8 +538,18 @@ describe('order markers and panel rendering', () => {
         expect(page.destination.textContent).toBe('Destination Avenue, 2');
         expect(page.empty.hidden).toBe(true);
         expect(page.details.hidden).toBe(false);
+        expect(page.arriveForm.hidden).toBe(false);
         expect(page.orderPanel.getAttribute('data-order-state')).toBe('active');
         expect(page.orderPanel.getAttribute('data-order-id')).toBe('7');
+
+        renderOrderPanel(page.panel, fullOrder({ status: 'arrived' }));
+
+        expect(page.status.textContent).toBe('arrived');
+        expect(page.arriveForm.hidden).toBe(true);
+
+        renderOrderPanel(page.panel, fullOrder());
+
+        expect(page.arriveForm.hidden).toBe(false);
 
         renderOrderPanel(page.panel, null);
 
@@ -549,6 +562,7 @@ describe('order markers and panel rendering', () => {
         expect(page.destination.textContent).toBe('');
         expect(page.empty.hidden).toBe(false);
         expect(page.details.hidden).toBe(true);
+        expect(page.arriveForm.hidden).toBe(true);
         expect(page.orderPanel.getAttribute('data-order-state')).toBe('empty');
         expect(page.orderPanel.getAttribute('data-order-id')).toBe('');
 
