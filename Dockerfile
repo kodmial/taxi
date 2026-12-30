@@ -46,7 +46,8 @@ ENV APP_ENV=production \
     APP_DEBUG=false \
     DB_CONNECTION=sqlite \
     DB_DATABASE=/var/lib/taxi/database.sqlite \
-    PORT=8000
+    PORT=8000 \
+    PHP_CLI_SERVER_WORKERS=4
 
 VOLUME ["/var/lib/taxi"]
 EXPOSE 8000

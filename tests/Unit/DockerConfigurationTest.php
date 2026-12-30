@@ -33,6 +33,7 @@ class DockerConfigurationTest extends TestCase
         $this->assertStringContainsString('DB_CONNECTION=sqlite', $dockerfile);
         $this->assertStringContainsString('DB_DATABASE=/var/lib/taxi/database.sqlite', $dockerfile);
         $this->assertStringContainsString('PORT=8000', $dockerfile);
+        $this->assertStringContainsString('PHP_CLI_SERVER_WORKERS=4', $dockerfile);
         $this->assertStringContainsString('VOLUME ["/var/lib/taxi"]', $dockerfile);
         $this->assertStringContainsString('EXPOSE 8000', $dockerfile);
         $this->assertStringContainsString('HEALTHCHECK', $dockerfile);
@@ -48,6 +49,7 @@ class DockerConfigurationTest extends TestCase
         $this->assertTrue(is_executable($this->root.'/docker/entrypoint.sh'));
         $this->assertStringContainsString('PORT="${PORT:-8000}"', $entrypoint);
         $this->assertStringContainsString('DB_DATABASE="${DB_DATABASE:-/var/lib/taxi/database.sqlite}"', $entrypoint);
+        $this->assertStringContainsString('PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}"', $entrypoint);
         $this->assertStringContainsString('mkdir -p "$(dirname "$DB_DATABASE")"', $entrypoint);
         foreach (['storage/app/private', 'storage/app/public', 'storage/framework/cache/data', 'storage/framework/cache/locks', 'storage/framework/sessions', 'storage/framework/views', 'storage/logs'] as $directory) {
             $this->assertStringContainsString($directory, $entrypoint);

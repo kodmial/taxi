@@ -5,8 +5,9 @@ PORT="${PORT:-8000}"
 DB_CONNECTION="${DB_CONNECTION:-sqlite}"
 DB_DATABASE="${DB_DATABASE:-/var/lib/taxi/database.sqlite}"
 APP_URL="${APP_URL:-http://localhost:${PORT}}"
+PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}"
 
-export PORT DB_CONNECTION DB_DATABASE APP_URL
+export PORT DB_CONNECTION DB_DATABASE APP_URL PHP_CLI_SERVER_WORKERS
 
 if [ -z "${APP_KEY:-}" ]; then
     echo "APP_KEY must be set to run the Taxi container" >&2
