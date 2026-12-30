@@ -15,6 +15,34 @@ Route::get('/', function () {
     return view('welcome');
 });
 
+Route::get('/manifest-client.webmanifest', function () {
+    $path = public_path('manifest-client.webmanifest');
+    abort_unless(is_file($path), 404);
+
+    return response(file_get_contents($path), 200, [
+        'Content-Type' => 'application/manifest+json',
+    ]);
+});
+
+Route::get('/icons/client/{icon}', function (string $icon) {
+    $mimeTypes = [
+        'icon-192.png' => 'image/png',
+        'icon-512.png' => 'image/png',
+        'icon-maskable-512.png' => 'image/png',
+        'apple-touch-icon-180.png' => 'image/png',
+        'favicon.ico' => 'image/x-icon',
+    ];
+
+    abort_unless(isset($mimeTypes[$icon]), 404);
+
+    $path = public_path("icons/client/{$icon}");
+    abort_unless(is_file($path), 404);
+
+    return response(file_get_contents($path), 200, [
+        'Content-Type' => $mimeTypes[$icon],
+    ]);
+})->where('icon', 'icon-192\.png|icon-512\.png|icon-maskable-512\.png|apple-touch-icon-180\.png|favicon\.ico');
+
 Route::middleware('guest')->group(function () {
     Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
     Route::post('/register', [RegisteredUserController::class, 'store'])->middleware('throttle:10,1,register');

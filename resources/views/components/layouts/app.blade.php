@@ -36,6 +36,15 @@
     <meta name="color-scheme" content="light">
     <meta name="format-detection" content="telephone=no">
 
+    @if ($resolvedRole === 'client')
+        @php($clientPwa = config('pwa.client'))
+        <link rel="manifest" href="/manifest-client.webmanifest">
+        <link rel="icon" href="{{ $clientPwa['favicon'] }}">
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ $clientPwa['apple_touch_icon'] }}">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="{{ $clientPwa['short_name'] }}">
+    @endif
+
     <title>{{ $pageTitle }}</title>
 
     @fonts
