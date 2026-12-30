@@ -10,7 +10,7 @@
   "head_sha": "e6f65fb317f7eaf1e5cd54626f7f4e9ef536a251",
   "issue_number": "38",
   "mode": "issue",
-  "model": "opencode/big-pickle",
+  "model": "opencode/deepseek-v4.1-flash-free",
   "not_before": "",
   "operation_id": "opencode-429-issue-issue38",
   "pr_number": "",
