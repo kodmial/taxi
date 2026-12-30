@@ -20,6 +20,8 @@
     </x-slot:header>
 
     <div class="space-y-4">
+        <p class="text-sm text-taxi-danger" data-location-error role="alert" hidden></p>
+
         <x-card>
             <h2 class="text-2xl font-bold tracking-tight">{{ __('Where to?') }}</h2>
             <p class="mt-2 text-sm text-taxi-muted">
