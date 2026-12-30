@@ -108,4 +108,13 @@ jobs:
           BASE_URL: ${{ steps.resolve.outputs.base_url }}
         run: |
           set -euo pipefail
-          node scripts/smoke-check.mjs --base-url "$BASE_URL"
+          for attempt in $(seq 1 5); do
+            if node scripts/smoke-check.mjs --base-url "$BASE_URL"; then
+              exit 0
+            fi
+            echo "Smoke check attempt $attempt failed; retrying after transient tunnel errors" >&2
+            if [ "$attempt" -lt 5 ]; then
+              sleep 15
+            fi
+          done
+          exit 1
