@@ -47,6 +47,7 @@ jobs:
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
       TRUSTED_PROXIES: 127.0.0.1
+      MOBILE_USER_AGENT: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
     steps:
       - name: Validate duration input
         id: duration
@@ -106,35 +107,31 @@ jobs:
           touch "$GITHUB_WORKSPACE/database/database.sqlite"
           php artisan migrate --force
 
-      - name: Start pinggy SSH tunnel
+      - name: Start Cloudflare quick tunnel
         id: tunnel
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p storage/logs
           : > storage/logs/tunnel.log
-          ssh -T -p 443 \
-            -o StrictHostKeyChecking=no \
-            -o UserKnownHostsFile=/dev/null \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            -o ServerAliveInterval=15 \
-            -o ServerAliveCountMax=4 \
-            -o ExitOnForwardFailure=yes \
-            -R0:localhost:8000 a.pinggy.io > storage/logs/tunnel.log 2>&1 &
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+            -o "$RUNNER_TEMP/cloudflared"
+          chmod +x "$RUNNER_TEMP/cloudflared"
+          "$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate \
+            > storage/logs/tunnel.log 2>&1 &
           echo $! > "$RUNNER_TEMP/tunnel.pid"
           url=""
           for _ in $(seq 1 60); do
             if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-              echo "Pinggy tunnel exited before publishing a public URL" >&2
+              echo "Cloudflare tunnel exited before publishing a public URL" >&2
               cat storage/logs/tunnel.log >&2 || true
               exit 1
             fi
-            url=$(grep -Eo 'https://[a-z0-9-]+\.run\.pinggy-free\.link' storage/logs/tunnel.log \
+            url=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' storage/logs/tunnel.log \
               | head -n 1 || true)
             if [ -n "$url" ]; then
               if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-                echo "Pinggy tunnel exited before publishing a public URL" >&2
+                echo "Cloudflare tunnel exited before publishing a public URL" >&2
                 cat storage/logs/tunnel.log >&2 || true
                 exit 1
               fi
@@ -143,7 +140,7 @@ jobs:
             sleep 2
           done
           if [ -z "$url" ]; then
-            echo "Timed out waiting for pinggy tunnel to publish a public URL" >&2
+            echo "Timed out waiting for Cloudflare tunnel to publish a public URL" >&2
             cat storage/logs/tunnel.log >&2 || true
             exit 1
           fi
@@ -184,7 +181,7 @@ jobs:
           set -euo pipefail
           health_ok=false
           for _ in $(seq 1 60); do
-            status=$(curl -sS -o "$RUNNER_TEMP/public-health.json" -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
+            status=$(curl -sS -A "$MOBILE_USER_AGENT" -o "$RUNNER_TEMP/public-health.json" -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
             if [ "$status" = "200" ] && php -r '$data = json_decode(file_get_contents($argv[1]), true); exit(($data["status"] ?? null) === "ok" ? 0 : 1);' "$RUNNER_TEMP/public-health.json"; then
               health_ok=true
               break
@@ -199,15 +196,18 @@ jobs:
             exit 1
           fi
           root_status=""
+          root_has_shell=false
           for _ in $(seq 1 12); do
-            root_status=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/" || true)
-            if [ "$root_status" = "200" ]; then
+            root_status=$(curl -sS -A "$MOBILE_USER_AGENT" -o "$RUNNER_TEMP/public-root.html" -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/" || true)
+            if [ "$root_status" = "200" ] && grep -Eq 'data-role=|id="main-content"|app-shell' "$RUNNER_TEMP/public-root.html"; then
+              root_has_shell=true
               break
             fi
             sleep 5
           done
-          if [ "$root_status" != "200" ]; then
-            echo "Public root check failed: GET $BASE_URL/ returned HTTP $root_status" >&2
+          if [ "$root_status" != "200" ] || [ "$root_has_shell" != "true" ]; then
+            echo "Public root check failed: GET $BASE_URL/ did not return 200 with the application shell (HTTP $root_status)" >&2
+            head -c 500 "$RUNNER_TEMP/public-root.html" >&2 || true
             exit 1
           fi
           echo "Public checks passed: $BASE_URL/health and $BASE_URL/"
@@ -259,12 +259,12 @@ jobs:
               exit 1
             fi
             if ! kill -0 "$tunnel_pid" 2>/dev/null; then
-              echo "Pinggy tunnel exited unexpectedly; stopping test hosting" >&2
+              echo "Cloudflare tunnel exited unexpectedly; stopping test hosting" >&2
               exit 1
             fi
             healthy=false
             for _ in $(seq 1 12); do
-              status=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
+              status=$(curl -sS -A "$MOBILE_USER_AGENT" -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
               if [ "$status" = "200" ]; then
                 healthy=true
                 break
@@ -294,7 +294,7 @@ jobs:
               rm -f "$pidfile"
             fi
           done
-          pkill -f 'pinggy.io' 2>/dev/null || true
+          pkill -f 'cloudflared tunnel --url http://127.0.0.1:8000' 2>/dev/null || true
           pkill -f 'php -S 127.0.0.1:8000' 2>/dev/null || true
           pkill -f 'artisan serve --host=127.0.0.1 --port=8000' 2>/dev/null || true
           rm -f "$GITHUB_WORKSPACE/database/database.sqlite"
