@@ -7,6 +7,7 @@ use App\Exceptions\ActiveOrderExistsException;
 use App\Exceptions\OrderAcceptanceConflictException;
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 
 class OrderAcceptanceService
 {
@@ -47,11 +48,19 @@ class OrderAcceptanceService
                 throw ActiveOrderExistsException::forDriver($lockedDriver->getKey());
             }
 
-            $updated = Order::query()
-                ->whereKey($lockedOrder->getKey())
-                ->whereNull('driver_id')
-                ->where('status', OrderStatus::New->value)
-                ->update(['driver_id' => $lockedDriver->getKey()]);
+            try {
+                $updated = Order::query()
+                    ->whereKey($lockedOrder->getKey())
+                    ->whereNull('driver_id')
+                    ->where('status', OrderStatus::New->value)
+                    ->update(['driver_id' => $lockedDriver->getKey()]);
+            } catch (UniqueConstraintViolationException $exception) {
+                if ($this->isActiveDriverConflict($exception)) {
+                    throw ActiveOrderExistsException::forDriver($lockedDriver->getKey());
+                }
+
+                throw $exception;
+            }
 
             if ($updated === 0) {
                 throw OrderAcceptanceConflictException::unavailable();
@@ -65,5 +74,16 @@ class OrderAcceptanceService
 
             return $lockedOrder;
         }, 10);
+    }
+
+    /**
+     * Determine whether a unique constraint failure came from the active-driver guard.
+     */
+    private function isActiveDriverConflict(UniqueConstraintViolationException $exception): bool
+    {
+        return in_array('driver_id', $exception->columns, true)
+            || $exception->index === 'orders_active_driver_unique'
+            || str_contains($exception->getMessage(), 'orders_active_driver_unique')
+            || str_contains($exception->getMessage(), 'orders.driver_id');
     }
 }

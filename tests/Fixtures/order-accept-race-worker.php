@@ -4,6 +4,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\OrderAcceptanceService;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
 
 $basePath = dirname(__DIR__, 2);
 
@@ -23,7 +24,14 @@ if ($role === 'holder') {
         }
 
         $paused = true;
-        touch($syncDirectory.'/holder-read');
+
+        // lockForUpdate() is a no-op on SQLite, so acquire an explicit write
+        // lock on the order row before signalling that the holder is ready.
+        DB::table('orders')
+            ->where('id', $order->getKey())
+            ->update(['updated_at' => DB::raw('updated_at')]);
+
+        touch($syncDirectory.'/holder-locked');
 
         $deadline = microtime(true) + 10;
 

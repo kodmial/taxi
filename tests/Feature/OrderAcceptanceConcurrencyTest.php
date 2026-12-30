@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
+use App\Exceptions\ActiveOrderExistsException;
 use App\Exceptions\OrderAcceptanceConflictException;
 use App\Models\Order;
 use App\Models\User;
@@ -65,7 +66,7 @@ class OrderAcceptanceConcurrencyTest extends TestCase
 
         try {
             $holder->start();
-            $this->waitForBarrierFile('holder-read', $holder);
+            $this->waitForBarrierFile('holder-locked', $holder);
 
             $contender = $this->workerProcess($order->id, $contenderDriver->id, 'contender');
             $contender->start();
@@ -102,6 +103,71 @@ class OrderAcceptanceConcurrencyTest extends TestCase
         $this->assertSame(1, Order::query()->activeForDriver($holderDriver->id)->count());
         $this->assertSame(0, Order::query()->activeForDriver($contenderDriver->id)->count());
         $this->assertSame(1, Order::query()->count());
+    }
+
+    public function test_two_concurrent_acceptances_by_the_same_driver_resolve_to_one_success_and_one_conflict(): void
+    {
+        $driver = User::factory()->driver()->create(['is_online' => true]);
+        $firstClient = User::factory()->client()->create();
+        $secondClient = User::factory()->client()->create();
+
+        $firstOrder = Order::factory()
+            ->newOrder()
+            ->for($firstClient, 'client')
+            ->create(['driver_id' => null]);
+        $secondOrder = Order::factory()
+            ->newOrder()
+            ->for($secondClient, 'client')
+            ->create(['driver_id' => null]);
+
+        $holder = $this->workerProcess($firstOrder->id, $driver->id, 'holder');
+        $contender = null;
+
+        try {
+            $holder->start();
+            $this->waitForBarrierFile('holder-locked', $holder);
+
+            $contender = $this->workerProcess($secondOrder->id, $driver->id, 'contender');
+            $contender->start();
+            $this->waitForBarrierFile('contender-started', $contender);
+
+            usleep(200_000);
+            touch($this->temporaryDirectory.'/release');
+
+            $holder->wait();
+            $contender->wait();
+        } finally {
+            touch($this->temporaryDirectory.'/release');
+
+            foreach ([$holder, $contender] as $process) {
+                if ($process instanceof Process && $process->isRunning()) {
+                    $process->stop(1);
+                }
+            }
+        }
+
+        $holderResult = $this->decodeResult($holder);
+        $contenderResult = $this->decodeResult($contender);
+
+        $this->assertSame('accepted', $holderResult['result'], $holder->getErrorOutput());
+        $this->assertSame(OrderStatus::Accepted->value, $holderResult['status']);
+        $this->assertSame($driver->id, $holderResult['driver_id']);
+
+        $this->assertSame(ActiveOrderExistsException::class, $contenderResult['result'], $contender->getErrorOutput());
+        $this->assertStringContainsString(
+            "Driver [{$driver->id}] already has an active order.",
+            (string) ($contenderResult['message'] ?? ''),
+        );
+
+        $storedFirst = Order::query()->findOrFail($firstOrder->id);
+        $storedSecond = Order::query()->findOrFail($secondOrder->id);
+
+        $this->assertSame($driver->id, $storedFirst->driver_id);
+        $this->assertSame(OrderStatus::Accepted, $storedFirst->status);
+        $this->assertNull($storedSecond->driver_id);
+        $this->assertSame(OrderStatus::New, $storedSecond->status);
+        $this->assertSame(1, Order::query()->activeForDriver($driver->id)->count());
+        $this->assertSame(2, Order::query()->count());
     }
 
     private function workerProcess(int $orderId, int $driverId, string $role): Process
