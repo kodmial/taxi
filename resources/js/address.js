@@ -571,7 +571,17 @@ export function createAddressController(form, options = {}) {
     const pendingGeocode = new Map();
     const suggestionTimers = new Map();
     const suggestionQueries = new Map();
+    const fieldVersions = {
+        pickup: 0,
+        destination: 0,
+    };
     const cleanups = [];
+
+    function bumpFieldVersion(field) {
+        fieldVersions[field] = (fieldVersions[field] ?? 0) + 1;
+
+        return fieldVersions[field];
+    }
 
     function currentYmaps() {
         if (ymaps) {
@@ -774,6 +784,9 @@ export function createAddressController(form, options = {}) {
             setAttribute(item, 'data-address-lng', result.lng);
 
             if (typeof item.addEventListener === 'function') {
+                item.addEventListener('mousedown', (event) => {
+                    event.preventDefault();
+                });
                 item.addEventListener('click', () => {
                     selectAddress(field, result, 'suggestion');
                 });
@@ -819,6 +832,7 @@ export function createAddressController(form, options = {}) {
         state.manual = source === 'manual';
         state.source = source;
         state.error = '';
+        bumpFieldVersion(field);
 
         hideSuggestions(field);
         renderField(field);
@@ -858,6 +872,7 @@ export function createAddressController(form, options = {}) {
         state.source = 'manual';
         state.error = '';
         suggestionQueries.delete(field);
+        bumpFieldVersion(field);
         renderField(field);
         showError('');
         render();
@@ -995,8 +1010,8 @@ export function createAddressController(form, options = {}) {
                 }
 
                 const state = fields[field];
-                state.lat = result.lat;
-                state.lng = result.lng;
+                state.lat = null;
+                state.lng = null;
                 state.error = '';
                 renderField(field);
                 renderSuggestions(field, result.results);
@@ -1021,11 +1036,12 @@ export function createAddressController(form, options = {}) {
         awaitingMapPick = null;
         render();
         clearFieldMessages();
+        const version = bumpFieldVersion(field);
 
         const instance = await resolveYmaps();
         const result = await reverseGeocode(instance, normalized, { results: 1 });
 
-        if (disposed) {
+        if (disposed || fieldVersions[field] !== version) {
             return result;
         }
 
@@ -1106,7 +1122,7 @@ export function createAddressController(form, options = {}) {
         const instance = await resolveYmaps();
         const result = await reverseGeocode(instance, [lat, lng], { results: 1 });
 
-        if (disposed || isPickupLocked()) {
+        if (disposed || isPickupLocked() || pickup.lat !== lat || pickup.lng !== lng) {
             return result;
         }
 

@@ -12,12 +12,7 @@
 @php
     $resolvedAction = $action ?? $endpoint ?? route('orders.store');
     $configuredKey = config('services.yandex_maps.key');
-    $viteKey = env('VITE_YANDEX_MAPS_API_KEY');
     $resolvedKey = trim((string) ($mapKey ?? $configuredKey ?? ''));
-
-    if ($resolvedKey === '') {
-        $resolvedKey = trim((string) ($viteKey ?? ''));
-    }
 
     $resolvedLang = trim((string) ($lang ?? config('services.yandex_maps.lang', 'ru_RU'))) ?: 'ru_RU';
     $resolvedPickupLabel = $pickupLabel ?? __('Pickup address');
