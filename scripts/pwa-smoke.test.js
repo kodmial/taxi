@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     isJavaScriptContentType,
     PWA_SMOKE_BROWSER_USER_AGENT_FLAG,
+    PWA_SMOKE_USER_AGENT,
     SW_REQUEST_PATH,
     validateNoServiceWorkerRegistration,
     validateOfflineCacheState,
@@ -13,9 +14,10 @@ const ORIGIN = 'https://taxi.example';
 const SCOPE = `${ORIGIN}/`;
 
 describe('PWA smoke validation', () => {
-    it('launches Chrome with the non-browser User-Agent for service-worker fetches', () => {
-        expect(PWA_SMOKE_BROWSER_USER_AGENT_FLAG).toBe('--user-agent=TaxiSmokePwa/1.0');
-        expect(PWA_SMOKE_BROWSER_USER_AGENT_FLAG).not.toContain('Mozilla/5.0');
+    it('launches Chrome with a real mobile browser User-Agent for service-worker fetches', () => {
+        expect(PWA_SMOKE_USER_AGENT).toContain('Mozilla/5.0');
+        expect(PWA_SMOKE_USER_AGENT).toContain('Mobile');
+        expect(PWA_SMOKE_BROWSER_USER_AGENT_FLAG).toBe(`--user-agent=${PWA_SMOKE_USER_AGENT}`);
     });
 
     it('accepts the service worker route only with HTTP 200, JS MIME and substituted version', () => {

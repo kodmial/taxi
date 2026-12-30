@@ -300,7 +300,6 @@ async function fetchText(fetchImpl, url, headers, timeoutMs) {
             redirect: 'manual',
             headers: {
                 'User-Agent': MOBILE_USER_AGENT,
-                'X-Pinggy-No-Screen': 'true',
                 ...headers,
             },
             signal: controller.signal,

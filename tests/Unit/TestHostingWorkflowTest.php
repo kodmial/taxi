@@ -54,7 +54,7 @@ class TestHostingWorkflowTest extends TestCase
             'Build frontend',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
-            'Start pinggy SSH tunnel',
+            'Start Cloudflare quick tunnel',
             'Start Laravel application',
             'Verify public URL',
             'Publish test hosting URL',
@@ -67,7 +67,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertSame($expectedOrder, $stepNames);
 
         $this->assertStringContainsString('        id: duration', $steps['Validate duration input']);
-        $this->assertStringContainsString('        id: tunnel', $steps['Start pinggy SSH tunnel']);
+        $this->assertStringContainsString('        id: tunnel', $steps['Start Cloudflare quick tunnel']);
         $this->assertStringContainsString('if: always()', $steps['Stop tunnel and remove ephemeral database']);
         $this->assertStringNotContainsString('if: always()', $steps['Keep test hosting alive for requested duration']);
     }
@@ -100,7 +100,7 @@ class TestHostingWorkflowTest extends TestCase
             'Build frontend',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
-            'Start pinggy SSH tunnel',
+            'Start Cloudflare quick tunnel',
             'Start Laravel application',
             'Verify public URL',
             'Publish test hosting URL',
@@ -137,7 +137,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('while this run is still active', $workflow);
     }
 
-    public function test_workflow_builds_and_starts_app_and_ssh_tunnel(): void
+    public function test_workflow_builds_and_starts_app_and_cloudflare_tunnel(): void
     {
         $workflow = $this->read('.github/workflows/test-hosting.yml');
 
@@ -152,11 +152,12 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('php artisan migrate --force', $workflow);
         $this->assertStringContainsString('APP_KEY=base64:$(openssl rand -base64 32)', $workflow);
         $this->assertStringContainsString('php artisan serve --host=127.0.0.1 --port=8000', $workflow);
-        $this->assertStringContainsString('ssh -T -p 443', $workflow);
-        $this->assertStringContainsString('-R0:localhost:8000 a.pinggy.io', $workflow);
-        $this->assertStringContainsString('https://[a-z0-9-]+\.run\.pinggy-free\.link', $workflow);
-        $this->assertStringContainsString('Timed out waiting for pinggy tunnel to publish a public URL', $workflow);
-        $this->assertStringContainsString('Pinggy tunnel exited before publishing a public URL', $workflow);
+        $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', $workflow);
+        $this->assertStringContainsString('"$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate', $workflow);
+        $this->assertStringContainsString('https://[a-z0-9-]+\.trycloudflare\.com', $workflow);
+        $this->assertStringContainsString('Timed out waiting for Cloudflare tunnel to publish a public URL', $workflow);
+        $this->assertStringContainsString('Cloudflare tunnel exited before publishing a public URL', $workflow);
+        $this->assertStringNotContainsString('pinggy', strtolower($workflow));
         $this->assertStringContainsString('echo "APP_URL=$url" >> "$GITHUB_ENV"', $workflow);
         $this->assertStringContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);
     }
@@ -169,7 +170,11 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('"$BASE_URL/health"', $workflow);
         $this->assertStringContainsString('($data["status"] ?? null) === "ok"', $workflow);
         $this->assertStringContainsString('"$BASE_URL/"', $workflow);
+        $this->assertStringContainsString('MOBILE_USER_AGENT', $workflow);
+        $this->assertStringContainsString('-A "$MOBILE_USER_AGENT"', $workflow);
         $this->assertStringContainsString('root_status', $workflow);
+        $this->assertStringContainsString('root_has_shell', $workflow);
+        $this->assertStringContainsString('grep -Eq \'data-role=|id="main-content"|app-shell\'', $workflow);
         $this->assertStringContainsString('Public health check failed with HTTP $status', $workflow);
         $this->assertStringContainsString('DURATION_SECONDS', $workflow);
         $this->assertStringContainsString('healthy=false', $workflow);
@@ -177,7 +182,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('sleep 15', $workflow);
         $this->assertStringContainsString('sleep 60', $workflow);
         $this->assertStringContainsString('Laravel server exited unexpectedly', $workflow);
-        $this->assertStringContainsString('Pinggy tunnel exited unexpectedly', $workflow);
+        $this->assertStringContainsString('Cloudflare tunnel exited unexpectedly', $workflow);
     }
 
     public function test_workflow_publishes_url_summary_and_artifact(): void
@@ -203,7 +208,7 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('kill "$pid"', $workflow);
         $this->assertStringContainsString('trap cleanup EXIT', $workflow);
         $this->assertStringContainsString("trap 'cleanup; exit 1' TERM INT", $workflow);
-        $this->assertStringContainsString("pkill -f 'pinggy.io'", $workflow);
+        $this->assertStringContainsString("pkill -f 'cloudflared tunnel --url http://127.0.0.1:8000'", $workflow);
         $this->assertStringContainsString("pkill -f 'php -S 127.0.0.1:8000'", $workflow);
         $this->assertStringContainsString("pkill -f 'artisan serve --host=127.0.0.1 --port=8000'", $workflow);
         $this->assertStringContainsString('rm -f "$GITHUB_WORKSPACE/database/database.sqlite"', $workflow);
@@ -240,8 +245,10 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('explicit input', $readme);
         $this->assertStringContainsString('not production', $readme);
         $this->assertStringContainsString('ephemeral', $readme);
-        $this->assertStringContainsString('pinggy.io', $readme);
-        $this->assertStringContainsString('run.pinggy-free.link', $readme);
+        $this->assertStringContainsString('cloudflared', $readme);
+        $this->assertStringContainsString('trycloudflare.com', $readme);
+        $this->assertStringNotContainsString('pinggy.io', strtolower($readme));
+        $this->assertStringNotContainsString('X-Pinggy-No-Screen', $readme);
     }
 
     /**
