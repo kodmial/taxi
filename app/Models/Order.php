@@ -51,6 +51,29 @@ class Order extends Model
     }
 
     /**
+     * Resolve the route binding for an order ID.
+     *
+     * Only positive decimal IDs are valid; anything else (including numeric
+     * prefixes such as "12abc", "12.0", or "12e0") must fail binding with 404.
+     */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        if ($field === null || $field === $this->getRouteKeyName()) {
+            if (! is_string($value) && ! is_int($value)) {
+                return null;
+            }
+
+            $id = (string) $value;
+
+            if (! ctype_digit($id) || (string) (int) $id !== $id || (int) $id <= 0) {
+                return null;
+            }
+        }
+
+        return parent::resolveRouteBinding($value, $field);
+    }
+
+    /**
      * Boot the model.
      */
     protected static function booted(): void
