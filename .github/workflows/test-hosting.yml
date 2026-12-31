@@ -16,9 +16,12 @@ on:
         default: '4'
         type: string
     # The live URL is available during the run from the tunnel step output, job
-    # summary, and tunnel-url artifact. This output is finalized only when the
-    # hosting job finishes, so a live smoke workflow must read the artifact or
-    # receive the URL as an input while this run is still active.
+    # summary, and tunnel-url artifact. After an automatic tunnel restart the
+    # supervisor updates the live URL file and appends the new URL to the job
+    # summary immediately, while the artifact is overwritten by the always-final
+    # upload step when the hosting job ends. This output is finalized only when
+    # the hosting job finishes, so a live smoke workflow must read the summary
+    # or artifact, or receive the URL as an input, while this run is still active.
     outputs:
       base_url:
         description: Public HTTPS URL of the temporary test host
@@ -233,11 +236,6 @@ jobs:
           touch "$GITHUB_WORKSPACE/database/database.sqlite"
           php artisan migrate --force
 
-      - name: Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback
-        id: tunnel
-        shell: bash
-        run: bash scripts/test-hosting-tunnel.sh start
-
       - name: Start Laravel application
         shell: bash
         run: |
@@ -261,6 +259,11 @@ jobs:
           echo "Timed out waiting for Laravel to become healthy" >&2
           cat storage/logs/serve.log >&2 || true
           exit 1
+
+      - name: Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback
+        id: tunnel
+        shell: bash
+        run: bash scripts/test-hosting-tunnel.sh start
 
       - name: Verify public URL
         shell: bash
@@ -334,6 +337,9 @@ jobs:
           LARAVEL_PID_FILE: ${{ runner.temp }}/laravel.pid
         run: bash scripts/test-hosting-tunnel.sh hold
 
+      # GitHub Actions can only upload artifacts from workflow steps, so a URL
+      # switch during the single long hold step is reflected immediately in the
+      # job summary and overwritten into tunnel-url here when the job ends.
       - name: Upload final tunnel URL artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -346,6 +352,8 @@ jobs:
       - name: Stop tunnel and remove ephemeral database
         if: always()
         shell: bash
+        env:
+          LARAVEL_PID_FILE: ${{ runner.temp }}/laravel.pid
         run: |
           set -u
           bash scripts/test-hosting-tunnel.sh stop 2>/dev/null || true
@@ -355,6 +363,13 @@ jobs:
               pid=$(cat "$pidfile" 2>/dev/null || true)
               if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
                 kill "$pid" 2>/dev/null || true
+                for _ in $(seq 1 20); do
+                  kill -0 "$pid" 2>/dev/null || break
+                  sleep 0.25
+                done
+                if kill -0 "$pid" 2>/dev/null; then
+                  kill -KILL "$pid" 2>/dev/null || true
+                fi
               fi
               rm -f "$pidfile"
             fi

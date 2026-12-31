@@ -71,12 +71,13 @@ class TestHostingWorkflowTest extends TestCase
             'Install PHP dependencies',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
-            'Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback',
             'Start Laravel application',
+            'Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback',
             'Verify public URL',
             'Publish test hosting URL',
             'Upload tunnel URL artifact',
             'Keep test hosting alive for requested duration',
+            'Upload final tunnel URL artifact',
             'Stop tunnel and remove ephemeral database',
         ];
 
@@ -84,6 +85,7 @@ class TestHostingWorkflowTest extends TestCase
 
         $this->assertStringContainsString('        id: duration', $steps['Validate duration input']);
         $this->assertStringContainsString('        id: tunnel', $steps['Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback']);
+        $this->assertStringContainsString('if: always()', $steps['Upload final tunnel URL artifact']);
         $this->assertStringContainsString('if: always()', $steps['Stop tunnel and remove ephemeral database']);
         $this->assertStringNotContainsString('if: always()', $steps['Keep test hosting alive for requested duration']);
     }
@@ -103,12 +105,13 @@ class TestHostingWorkflowTest extends TestCase
             'Install PHP dependencies',
             'Generate APP_KEY if missing',
             'Prepare ephemeral SQLite database',
-            'Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback',
             'Start Laravel application',
+            'Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback',
             'Verify public URL',
             'Publish test hosting URL',
             'Upload tunnel URL artifact',
             'Keep test hosting alive for requested duration',
+            'Upload final tunnel URL artifact',
             'Stop tunnel and remove ephemeral database',
         ], array_column($workflow['jobs']['host']['steps'], 'name'));
         $this->assertSame([
@@ -152,6 +155,33 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('uses: actions/upload-artifact@v4', $upload);
         $this->assertStringContainsString('path: .test-hosting/tunnel-url.txt', $upload);
         $this->assertStringContainsString('while this run is still active', $workflow);
+    }
+
+    public function test_workflow_always_overwrites_final_tunnel_url_artifact_and_documents_live_url_limitation(): void
+    {
+        $workflow = $this->read('.github/workflows/test-hosting.yml');
+        $steps = $this->workflowSteps($workflow, 'host');
+        $final = $steps['Upload final tunnel URL artifact'];
+        $readme = $this->read('README.md');
+
+        $this->assertStringContainsString('if: always()', $final);
+        $this->assertStringContainsString('uses: actions/upload-artifact@v4', $final);
+        $this->assertStringContainsString('name: tunnel-url', $final);
+        $this->assertStringContainsString('path: .test-hosting/tunnel-url.txt', $final);
+        $this->assertStringContainsString('overwrite: true', $final);
+        $this->assertStringNotContainsString('overwrite: true', $steps['Upload tunnel URL artifact']);
+
+        $holdPos = strpos($workflow, '- name: Keep test hosting alive for requested duration');
+        $finalPos = strpos($workflow, '- name: Upload final tunnel URL artifact');
+        $stopPos = strpos($workflow, '- name: Stop tunnel and remove ephemeral database');
+        $this->assertNotFalse($holdPos);
+        $this->assertNotFalse($finalPos);
+        $this->assertNotFalse($stopPos);
+        $this->assertLessThan($finalPos, $holdPos, 'Final artifact upload must run after hold');
+        $this->assertLessThan($stopPos, $finalPos, 'Final artifact upload must run before cleanup removes .test-hosting');
+
+        $this->assertStringContainsString('Upload final tunnel URL artifact', $readme);
+        $this->assertStringContainsString('job summary for the current URL', $readme);
     }
 
     public function test_workflow_builds_and_starts_app_with_cdn_assets_and_tunnel_fallback(): void
@@ -233,8 +263,9 @@ class TestHostingWorkflowTest extends TestCase
             preg_match('/candidate=\$\((.*?\|\| true)\)/s', $tunnel, $matches);
             $this->assertNotEmpty($matches[1] ?? '', 'Missing tunnel URL extraction pipeline');
 
+            $logFile = $base.'/storage/logs/tunnel.log';
             $process = new Process(
-                ['bash', '-c', 'candidate=$('.$matches[1].")\nprintf '%s' \"\$candidate\""],
+                ['bash', '-c', 'export LOG_FILE='.escapeshellarg($logFile)."\ncandidate=$(".$matches[1].")\nprintf '%s' \"\$candidate\""],
                 $base
             );
             $process->mustRun();
@@ -446,6 +477,51 @@ SH);
         $this->assertStringContainsString('sleep "$POLL_INTERVAL"', $script);
         $this->assertStringContainsString('bash scripts/test-hosting-tunnel.sh start', $workflow);
         $this->assertStringContainsString('bash scripts/test-hosting-tunnel.sh hold', $workflow);
+        $this->assertStringContainsString('bash scripts/test-hosting-tunnel.sh stop', $workflow);
+        $testScript = $this->read('scripts/test-hosting-tunnel.test.sh');
+        $this->assertStringContainsString('"$SUPERVISOR" health', $testScript);
+        $this->assertStringContainsString('"$SUPERVISOR" restart', $testScript);
+        $this->assertStringContainsString('cmd_health', $script);
+        $this->assertStringContainsString('cmd_restart', $script);
+
+        $laravelPos = strpos($workflow, '- name: Start Laravel application');
+        $tunnelPos = strpos($workflow, '- name: Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback');
+        $this->assertNotFalse($laravelPos);
+        $this->assertNotFalse($tunnelPos);
+        $this->assertLessThan($tunnelPos, $laravelPos, 'Laravel must start before tunnel health wait');
+    }
+
+    public function test_tunnel_supervisor_retries_health_escalates_cleanup_and_dumps_diagnostics(): void
+    {
+        $script = $this->read('scripts/test-hosting-tunnel.sh');
+        $testScript = $this->read('scripts/test-hosting-tunnel.test.sh');
+
+        $this->assertStringContainsString('HEALTH_RETRIES="${TUNNEL_HEALTH_RETRIES:-12}"', $script);
+        $this->assertStringContainsString('HEALTH_RETRY_DELAY="${TUNNEL_HEALTH_RETRY_DELAY:-15}"', $script);
+        $this->assertStringContainsString('wait_for_health()', $script);
+        $this->assertStringContainsString('sleep "$HEALTH_RETRY_DELAY"', $script);
+        $this->assertStringContainsString('if wait_for_health "$base"; then', $script);
+        $this->assertStringContainsString('if ! wait_for_health "$(check_base)"; then', $script);
+
+        $this->assertStringContainsString('trap cleanup_on_exit EXIT', $script);
+        $this->assertStringContainsString("trap 'on_hold_signal TERM' TERM", $script);
+        $this->assertStringContainsString("trap 'on_hold_signal INT' INT", $script);
+        $this->assertStringContainsString('kill -TERM "$pid"', $script);
+        $this->assertStringContainsString('kill -KILL "$pid"', $script);
+        $this->assertStringContainsString('ps -o stat= -p "$pid"', $script);
+        $this->assertStringContainsString('stop_laravel', $script);
+        $this->assertStringContainsString('cleanup_resources', $script);
+
+        $this->assertStringContainsString('dump_diagnostics()', $script);
+        $this->assertStringContainsString('Tunnel restart failed after 2 attempts', $script);
+        $this->assertStringContainsString('Laravel server exited unexpectedly; stopping test hosting', $script);
+        $this->assertStringNotContainsString('tunnel.marker', $script);
+
+        $this->assertStringContainsString('wait for health after start', $testScript);
+        $this->assertStringContainsString('restart final failure', $testScript);
+        $this->assertStringContainsString('hold unrecoverable failure exit 1', $testScript);
+        $this->assertStringContainsString('no-change publish_url', $testScript);
+        $this->assertStringContainsString('final workflow step', $testScript);
     }
 
     public function test_workflow_publishes_url_summary_and_artifact(): void

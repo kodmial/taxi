@@ -222,6 +222,7 @@ being printed in workflow logs.
 2. Optionally set `duration_hours` (integer from `1` to `5`, default `4`). The job has a 350-minute timeout, leaving margin under the six-hour GitHub Actions limit.
 3. Wait for the "Publish test hosting URL" step. The URL is printed in the "Tunnel URL"/"Public URL" step logs, added to the job summary (`$GITHUB_STEP_SUMMARY`), uploaded as the `tunnel-url` artifact (`tunnel-url.txt`), and exposed as the job/workflow output `base_url` for the smoke workflow (#10).
 4. The live URL is available while the run is active through the step output, job summary, and `tunnel-url` artifact. The `base_url` job/workflow output is finalized only when the hosting job finishes, so a live smoke workflow (#10) must consume the artifact or receive the URL as an explicit input while this run is active rather than waiting for the hosting job output after cleanup.
+5. If the supervisor restarts the tunnel with a new URL during the hold step, it updates the URL file and appends the new URL to the job summary immediately. GitHub Actions can only upload artifacts from workflow steps, so the `tunnel-url` artifact may keep the URL uploaded at the start until the always-final `Upload final tunnel URL artifact` step overwrites it when the job ends; while the run is active after a switch, read the job summary for the current URL.
 
 Limitations: the URL is a temporary tunnel that stops working when the job
 ends, fails, is cancelled, or reaches `duration_hours`. The workflow first
