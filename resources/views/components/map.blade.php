@@ -33,7 +33,7 @@
     $centerJson = json_encode($resolvedCenter, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $markersJson = json_encode($resolvedMarkers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $mapLabel = $label ?? __('Map');
-    $errorText = $errorMessage ?? __('Yandex Maps API key is not configured. Set YANDEX_MAPS_API_KEY in .env.');
+    $errorText = $errorMessage ?? 'API ключ Yandex Maps не настроен. Установите YANDEX_MAPS_API_KEY в .env.';
     $heightClass = is_string($height) && trim($height) !== '' ? $height : 'h-72';
 @endphp
 
