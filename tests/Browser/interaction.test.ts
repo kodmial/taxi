@@ -510,7 +510,7 @@ test('client without API key shows configuration error and location button does 
     const configurationError = page.locator('[data-map-error="configuration"]');
     await expect(configurationError).toBeVisible();
     await expect(configurationError).toHaveText(
-        'Yandex Maps API key is not configured. Set YANDEX_MAPS_API_KEY in .env.',
+        'API ключ Yandex Maps не настроен. Установите YANDEX_MAPS_API_KEY в .env.',
     );
     await expect(page.locator('[data-taxi-map]')).toHaveCount(0);
     const locationButton = page.locator('[data-map-location-button]');
@@ -526,7 +526,7 @@ test('client without API key shows configuration error and location button does 
     await expect(buttonError).toBeVisible();
     await expect(buttonError).toHaveAttribute('role', 'alert');
     await expect(buttonError).toHaveText(
-        'Yandex Maps API key is not configured. Set YANDEX_MAPS_API_KEY in .env.',
+        'API ключ Yandex Maps не настроен. Установите YANDEX_MAPS_API_KEY в .env.',
     );
     await expect.poll(() => locationButton.getAttribute('aria-busy')).toBeNull();
     expect(await getGeoState(page)).toMatchObject({
@@ -981,7 +981,7 @@ test('registration validates in Russian, rejects duplicates and redirects to rol
     await clientRedirect;
     await expect(page.locator('[data-client-home]')).toBeVisible();
     await expect(page.locator('[data-user-role="client"]')).toBeVisible();
-    await expect(page.locator('[data-flash="success"]')).toContainText('Registration successful.');
+    await expect(page.locator('[data-flash="success"]')).toContainText('Регистрация прошла успешно.');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
     await waitForMap(page);
     await expect(page.locator('[data-map-location-button]')).toHaveAttribute('aria-label', 'Моё местоположение');
@@ -1012,7 +1012,7 @@ test('registration validates in Russian, rejects duplicates and redirects to rol
         await driverRedirect;
         await expect(driverPage.locator('[data-driver-home]')).toBeVisible();
         await expect(driverPage.locator('[data-user-role="driver"]')).toBeVisible();
-        await expect(driverPage.locator('[data-flash="success"]')).toContainText('Registration successful.');
+        await expect(driverPage.locator('[data-flash="success"]')).toContainText('Регистрация прошла успешно.');
         await expect(driverPage.locator('html')).toHaveAttribute('lang', 'ru');
         await waitForMap(driverPage);
         await expect(driverPage.locator('[data-map-location-button]')).toHaveAttribute('aria-label', 'Моё местоположение');

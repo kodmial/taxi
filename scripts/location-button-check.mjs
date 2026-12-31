@@ -910,7 +910,7 @@ async function runNoKeyPage(browser, baseUrl, storageState, viewports) {
 
             return state.count === 1
                 && state.hidden === false
-                && /Yandex Maps API key is not configured/i.test(state.text)
+                && /API ключ Yandex Maps не настроен/i.test(state.text)
                 && state.inMapScreen
                 && state.position === 'absolute'
                 && state.zIndex >= 30

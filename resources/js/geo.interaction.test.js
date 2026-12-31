@@ -1,83 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-class MemoryStorage {
-    constructor(initial = {}) {
-        this.store = new Map(Object.entries(initial));
-    }
-
-    getItem(key) {
-        return this.store.has(key) ? this.store.get(key) : null;
-    }
-
-    setItem(key, value) {
-        this.store.set(String(key), String(value));
-    }
-
-    removeItem(key) {
-        this.store.delete(key);
-    }
-}
-
-class FakeWindow {
-    constructor() {
-        this.listeners = new Map();
-        this.events = [];
-    }
-
-    addEventListener(type, listener) {
-        const list = this.listeners.get(type) || [];
-        list.push(listener);
-        this.listeners.set(type, list);
-    }
-
-    removeEventListener(type, listener) {
-        const list = this.listeners.get(type) || [];
-        this.listeners.set(
-            type,
-            list.filter((entry) => entry !== listener),
-        );
-    }
-
-    dispatchEvent(event) {
-        this.events.push(event);
-
-        for (const listener of [...(this.listeners.get(event.type) || [])]) {
-            listener(event);
-        }
-
-        return true;
-    }
-}
-
-function createGeolocation() {
-    let successCallback = null;
-    let errorCallback = null;
-    const geolocation = {
-        watchPosition: vi.fn((success, error) => {
-            successCallback = success;
-            errorCallback = error;
-
-            return 42;
-        }),
-        clearWatch: vi.fn(),
-    };
-
-    return {
-        geolocation,
-        emitPosition(position) {
-            successCallback?.(position);
-        },
-        emitError(error) {
-            errorCallback?.(error);
-        },
-    };
-}
+import { FakeWindow, MemoryStorage, createGeolocation, loadGeo as loadGeoModule } from './geo.test-helpers.js';
 
 let geo = null;
 
 async function loadGeo() {
-    vi.resetModules();
-    geo = await import('./geo.js');
+    geo = await loadGeoModule();
 
     return geo;
 }

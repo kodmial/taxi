@@ -46,6 +46,6 @@ class RegisteredUserController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect($user->homePath())->with('success', __('Registration successful.'));
+        return redirect($user->homePath())->with('success', __('auth.registration_success'));
     }
 }

@@ -17,9 +17,13 @@ class InteractionBrowserTest extends TestCase
     /** @var array<int, Process> */
     private array $servers = [];
 
+    /** @var array<int, resource> */
+    private array $reservedSockets = [];
+
     protected function tearDown(): void
     {
         $this->stopServers();
+        $this->releaseReservedSockets();
         $this->cleanupTempDir();
 
         parent::tearDown();
@@ -113,6 +117,7 @@ class InteractionBrowserTest extends TestCase
             );
         } finally {
             $this->stopServers();
+            $this->releaseReservedSockets();
 
             config()->set('database.default', $originalDefaultConnection);
             config()->set('database.connections.sqlite.database', $originalSqliteDatabase);
@@ -170,31 +175,49 @@ class InteractionBrowserTest extends TestCase
 
     private function reservePorts(): array
     {
-        $sockets = [];
         $ports = [];
 
         for ($i = 0; $i < 2; $i++) {
             $socket = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
 
             if ($socket === false) {
-                foreach ($sockets as $opened) {
-                    fclose($opened);
-                }
-
+                $this->releaseReservedSockets();
                 $this->fail("Could not reserve a loopback port: {$errstr} ({$errno})");
             }
 
             $name = stream_socket_get_name($socket, false);
             $separator = strrpos((string) $name, ':');
-            $ports[] = (int) substr((string) $name, $separator + 1);
-            $sockets[] = $socket;
-        }
-
-        foreach ($sockets as $socket) {
-            fclose($socket);
+            $port = (int) substr((string) $name, $separator + 1);
+            $this->reservedSockets[$port] = $socket;
+            $ports[] = $port;
         }
 
         return $ports;
+    }
+
+    /**
+     * Keep reserved sockets open until the matching server starts so another
+     * process cannot take the port between discovery and php -S binding.
+     */
+    private function releaseReservedPort(int $port): void
+    {
+        if (! isset($this->reservedSockets[$port])) {
+            return;
+        }
+
+        fclose($this->reservedSockets[$port]);
+        unset($this->reservedSockets[$port]);
+    }
+
+    private function releaseReservedSockets(): void
+    {
+        foreach ($this->reservedSockets as $socket) {
+            if (is_resource($socket)) {
+                fclose($socket);
+            }
+        }
+
+        $this->reservedSockets = [];
     }
 
     private function startServer(int $port, string $databasePath, string $mapKey): void
@@ -226,6 +249,8 @@ class InteractionBrowserTest extends TestCase
             'YANDEX_MAPS_API_KEY' => $mapKey,
             'VITE_YANDEX_MAPS_API_KEY' => '',
         ]);
+
+        $this->releaseReservedPort($port);
 
         $process = new Process(
             [PHP_BINARY, '-S', "127.0.0.1:{$port}", $router],

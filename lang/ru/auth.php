@@ -6,6 +6,8 @@ return [
 
     'register' => 'Регистрация',
 
+    'registration_success' => 'Регистрация прошла успешно.',
+
     'password' => 'Пароль',
 
     'username' => 'Имя пользователя',

@@ -128,7 +128,7 @@ BLADE);
 
         $defaultMessage = Blade::render('<x-map />');
 
-        $this->assertStringContainsString('Yandex Maps API key is not configured.', $defaultMessage);
+        $this->assertStringContainsString('API ключ Yandex Maps не настроен.', $defaultMessage);
         $this->assertStringContainsString('YANDEX_MAPS_API_KEY', $defaultMessage);
     }
 
