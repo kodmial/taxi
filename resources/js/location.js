@@ -10,10 +10,11 @@ export const LOCATION_ENDPOINT = '/api/location';
 export const LOCATION_THROTTLE_MS = 5000;
 export const LOCATION_MARKER_ID = 'user-location';
 export const GEOLOCATION_UNAVAILABLE_MESSAGE =
-    'Geolocation is unavailable or not supported by this browser.';
+    'Геолокация недоступна или не поддерживается этим браузером.';
 export const GEOLOCATION_DENIED_MESSAGE =
-    'Geolocation permission was denied. Enable location access to show your position.';
-export const GEOLOCATION_ERROR_MESSAGE = 'Unable to determine your current location.';
+    'Доступ к геолокации запрещен. Включите доступ к определению местоположения, чтобы показать вашу позицию.';
+export const GEOLOCATION_ERROR_MESSAGE =
+    'Не удалось определить ваше текущее местоположение.';
 
 let cleanupActiveTracking = null;
 
@@ -303,7 +304,6 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
     };
 
     let markerControllers = new WeakSet();
-    const centeredControllers = new WeakSet();
 
     const applyPositionToMaps = (position) => {
         if (!position) {
@@ -342,12 +342,8 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
                     controller.updateMarker(LOCATION_MARKER_ID, { coords });
                 }
 
-                if (
-                    typeof controller.centerMap === 'function'
-                    && !centeredControllers.has(controller)
-                ) {
+                if (typeof controller.centerMap === 'function') {
                     controller.centerMap(coords);
-                    centeredControllers.add(controller);
                 }
             } catch {
                 // A map failure must not prevent location updates.
@@ -476,6 +472,11 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
 
     const unsubscribeError = subscribeGeolocationError((error) => {
         setError(geolocationErrorMessage(error));
+        // Apply last valid position from sessionStorage as fallback
+        const cachedPosition = getLastPosition();
+        if (cachedPosition) {
+            applyPositionToMaps(cachedPosition);
+        }
     });
 
     const cleanup = () => {
