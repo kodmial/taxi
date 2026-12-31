@@ -1205,8 +1205,7 @@ export function createAddressController(form, options = {}) {
         }
 
         if (!result.ok) {
-            pickup.lat = null;
-            pickup.lng = null;
+            // Keep valid coordinates; do not zero them on geocoding failure.
             showFieldError('pickup', result.error || GEOCODER_ERROR_MESSAGE);
             showError(result.error || GEOCODER_ERROR_MESSAGE);
 

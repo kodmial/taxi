@@ -722,7 +722,7 @@ describe('address form controller', () => {
         geo.stopGeolocationWatch();
     });
 
-    it('handles geocoder failure while geolocating pickup', async () => {
+    it('handles geocoder failure while geolocating pickup - coordinates preserved', async () => {
         const { address, geo } = await load();
         const ymaps = createYmaps(() => Promise.reject(new Error('reverse down')));
         const geolocation = createGeolocation();
@@ -734,7 +734,9 @@ describe('address form controller', () => {
 
         expect(controller.getResult().pickup_address).toBe('');
         expect(harness.elements.fields.pickup.error.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
-        expect(controller.fields.pickup.lat).toBeNull();
+        // Coordinates should be preserved on geocoding failure, not zeroed out
+        expect(controller.fields.pickup.lat).toBe(55.76);
+        expect(controller.fields.pickup.lng).toBe(37.63);
 
         controller.destroy();
         geo.stopGeolocationWatch();

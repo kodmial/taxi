@@ -1,5 +1,5 @@
-const SW_VERSION = '1.0.0-00ee456';
-const CACHE_NAME = 'taxi-static-1.0.0-00ee456';
+const SW_VERSION = '1.0.0-3c06727';
+const CACHE_NAME = 'taxi-static-1.0.0-3c06727';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSET_PREFIX = '/build/assets/';
 
@@ -29,7 +29,7 @@ self.addEventListener('install', (event) => {
 
         await cache.put(OFFLINE_URL, response);
         await self.skipWaiting();
-    }());
+    })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -42,7 +42,7 @@ self.addEventListener('activate', (event) => {
         if (self.clients && typeof self.clients.claim === 'function') {
             await self.clients.claim();
         }
-    }());
+    })());
 });
 
 self.addEventListener('fetch', (event) => {
@@ -77,7 +77,7 @@ self.addEventListener('fetch', (event) => {
                     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
                 });
             }
-        }());
+        })());
 
         return;
     }
@@ -115,5 +115,5 @@ self.addEventListener('fetch', (event) => {
 
             throw error;
         }
-    }());
+    })());
 });
