@@ -11,6 +11,7 @@ export const DEFAULT_GEOLOCATION_OPTIONS = Object.freeze({
 const positionListeners = new Set();
 const errorListeners = new Set();
 let lastPosition = null;
+let lastAcceptedTimestamp = null;
 let activeWatch = null;
 
 function hasOwn(object, key) {
@@ -226,7 +227,30 @@ function notifyError(error, options = {}) {
     }
 }
 
-function processGeolocationPosition(position, options = {}) {
+function resolvePositionTimestamp(position, options = {}) {
+    const positionTimestamp =
+        typeof position?.timestamp === 'number' && Number.isFinite(position.timestamp)
+            ? position.timestamp
+            : null;
+
+    if (positionTimestamp !== null) {
+        return positionTimestamp;
+    }
+
+    const optionTimestamp =
+        typeof options.timestamp === 'number' && Number.isFinite(options.timestamp)
+            ? options.timestamp
+            : null;
+
+    return optionTimestamp !== null ? optionTimestamp : Date.now();
+}
+
+/**
+ * Process a geolocation position through the shared pipeline: validate and
+ * normalize coordinates, reject stale positions, update the in-memory cache and
+ * sessionStorage, and notify subscribers/window listeners.
+ */
+export function processGeolocationPosition(position, options = {}) {
     const coords = position && typeof position === 'object' ? position.coords : null;
     const nextPosition = positionFromCoordinates(coords);
 
@@ -234,6 +258,13 @@ function processGeolocationPosition(position, options = {}) {
         return null;
     }
 
+    const timestamp = resolvePositionTimestamp(position, options);
+
+    if (lastAcceptedTimestamp !== null && timestamp < lastAcceptedTimestamp) {
+        return null;
+    }
+
+    lastAcceptedTimestamp = timestamp;
     lastPosition = nextPosition;
     persistPosition(nextPosition, options.sessionStorage);
     notifyPosition(nextPosition, options);
