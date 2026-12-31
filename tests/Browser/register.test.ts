@@ -46,7 +46,7 @@ test('registration form validation errors are displayed for required fields', as
             formData.append(key, value);
         }
         
-        form.requestSubmit();
+        form.submit();
     }, csrfValue);
 
     // Verify validation errors are shown
