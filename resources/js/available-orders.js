@@ -20,17 +20,17 @@ export const AVAILABLE_ORDERS_POLL_MAX_BACKOFF_MS = 30000;
 export const AVAILABLE_ORDERS_FETCH_TIMEOUT_MS = 10000;
 
 export const AVAILABLE_ORDER_MARKER_PREFIX = 'available-order-';
-export const AVAILABLE_ORDERS_NETWORK_ERROR_MESSAGE = 'Connection lost. Retrying shortly.';
-export const AVAILABLE_ORDERS_LOAD_ERROR_MESSAGE = 'Unable to update available orders. Retrying shortly.';
-export const AVAILABLE_ORDERS_FORBIDDEN_MESSAGE = 'You do not have access to available orders.';
+export const AVAILABLE_ORDERS_NETWORK_ERROR_MESSAGE = 'Соединение потеряно. Пробуем снова скоро.';
+export const AVAILABLE_ORDERS_LOAD_ERROR_MESSAGE = 'Не удалось обновить список доступных заказов. Пробуем снова.';
+export const AVAILABLE_ORDERS_FORBIDDEN_MESSAGE = 'У вас нет доступа к доступным заказам.';
 
 const AVAILABLE_ORDERS_STATE_LABELS = {
     idle: '',
-    waiting: 'Loading available orders...',
-    loading: 'Loading available orders...',
-    active: 'Available orders are up to date.',
-    empty: 'No available orders right now.',
-    retrying: 'Retrying...',
+    waiting: 'Загрузка доступных заказов...',
+    loading: 'Загрузка доступных заказов...',
+    active: 'Доступные заказы актуальны.',
+    empty: 'Доступных заказов нет right now.',
+    retrying: 'Попробуйте скоро...',
     stopped: '',
 };
 

@@ -1,9 +1,9 @@
 export const YANDEX_MAPS_SCRIPT_ID = 'yandex-maps-api';
 export const YANDEX_MAPS_API_BASE_URL = 'https://api-maps.yandex.ru/2.1/';
 export const MAP_CONFIGURATION_ERROR_MESSAGE =
-    'Yandex Maps API key is not configured. Set YANDEX_MAPS_API_KEY in .env.';
-export const MAP_LOAD_ERROR_MESSAGE = 'Failed to load the Yandex Maps API.';
-export const MAP_INITIALIZATION_ERROR_MESSAGE = 'Failed to initialize the Yandex Map.';
+    'API ключ Yandex Maps не настроен. Установите YANDEX_MAPS_API_KEY в .env.';
+export const MAP_LOAD_ERROR_MESSAGE = 'Не удалось загрузить API Yandex Maps.';
+export const MAP_INITIALIZATION_ERROR_MESSAGE = 'Не удалось инициализировать Yandex Map.';
 
 const DEFAULT_CENTER = [55.751244, 37.618423];
 const DEFAULT_ZOOM = 14;

@@ -346,9 +346,9 @@ class DriverProfileTest extends TestCase
             ])
             ->assertStatus(422)
             ->assertSee('data-validation-errors', false)
-            ->assertSee('car model', false)
-            ->assertSee('car color', false)
-            ->assertSee('car number', false)
+            ->assertSee('Car model', false)
+            ->assertSee('Car color', false)
+            ->assertSee('Car number', false)
             ->assertSee('name="car_model"', false);
 
         $this->assertDatabaseCount('driver_profiles', 0);

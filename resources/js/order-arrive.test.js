@@ -107,8 +107,8 @@ function createPage(attributes = {}) {
             'data-order-id': '42',
             'data-error-403': 'Forbidden arrival.',
             'data-error-409': 'Order already changed.',
-            'data-error-419': 'Session expired.',
-            'data-generic-error': 'Could not mark arrival.',
+            'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+            'data-generic-error': 'Не удалось отметьте прибытие.',
             'data-network-error': 'Network down.',
             ...attributes,
         },
@@ -120,8 +120,8 @@ function createPage(attributes = {}) {
             'data-order-id': '42',
             'data-error-403': 'Forbidden start.',
             'data-error-409': 'Order already changed.',
-            'data-error-419': 'Session expired.',
-            'data-generic-error': 'Could not start the trip.',
+            'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+            'data-generic-error': 'Не удалось начать trip.',
             'data-network-error': 'Network down.',
         },
         elements: [new FakeElement({ tagName: 'button', attributes: { type: 'submit' } })],
@@ -281,7 +281,7 @@ describe('order arrival helpers', () => {
             root,
             fetchImpl: vi.fn().mockResolvedValue(jsonResponse(500, null)),
         });
-        expect(error.textContent).toBe('Could not mark arrival.');
+        expect(error.textContent).toBe('Не удалось отметьте прибытие.');
 
         await submitOrderArriveForm(form, {
             root,

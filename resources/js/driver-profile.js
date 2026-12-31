@@ -256,7 +256,7 @@ export async function submitDriverProfileForm(form, options = {}) {
             }
         } catch {
             clearProfileErrors(form);
-            setProfileFeedback(form, 'Unable to save the profile. Please try again.', 'error');
+            setProfileFeedback(form, 'Профиль не сохранен. Пожалуйста, попробуйте снова.', 'error');
 
             return { ok: false, status: 0, data: null };
         }
@@ -280,7 +280,7 @@ export async function submitDriverProfileForm(form, options = {}) {
                 form,
                 data && typeof data.message === 'string' && data.message.length > 0
                     ? data.message
-                    : 'Unable to save the vehicle profile.',
+                    : 'Профиль не сохранен.',
                 'error',
             );
         }

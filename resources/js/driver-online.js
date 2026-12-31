@@ -22,7 +22,7 @@ export const DRIVER_PROFILE_LINK_SELECTOR = '[data-driver-profile-link]';
 /**
  * Fallback message for a profile-required 409 without a message body.
  */
-export const DRIVER_PROFILE_REQUIRED_MESSAGE = 'Your vehicle profile is incomplete. Fill in the car model, color, and number before going online.';
+export const DRIVER_PROFILE_REQUIRED_MESSAGE = 'Ваша профиль неполная. Заполните модель, цвет и номер автомобиля перед поездкой онлайн.';
 
 /**
  * Determine whether a failed response is the profile-required conflict.
@@ -94,7 +94,7 @@ export function appendProfileLink(element, url) {
         link.setAttribute('data-driver-profile-cta', '');
     }
 
-    link.textContent = 'Open vehicle profile';
+    link.textContent = 'Открыть профиль водителя';
     element.appendChild(link);
 
     return true;
@@ -247,7 +247,7 @@ export async function submitDriverOnlineForm(form, options = {}) {
             body,
         });
     } catch {
-        showOnlineError(root, form.getAttribute?.('data-network-error') || 'Network error. Please try again.');
+        showOnlineError(root, form.getAttribute?.('data-network-error') || 'Соединение потеряно. Пробуем снова скоро.');
 
         return { ok: false, status: 0, payload: null };
     }
@@ -268,7 +268,7 @@ export async function submitDriverOnlineForm(form, options = {}) {
         const profileRequired = isProfileRequiredError(response.status, payload);
         const fallback = form.getAttribute?.(`data-error-${response.status}`)
             || form.getAttribute?.('data-generic-error')
-            || 'Could not update online status.';
+            || 'Не удалось обновить статус онлайн.';
         const message = payload?.message
             || (profileRequired ? DRIVER_PROFILE_REQUIRED_MESSAGE : fallback);
 

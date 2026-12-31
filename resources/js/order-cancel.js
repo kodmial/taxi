@@ -8,17 +8,17 @@ export const ORDER_CANCEL_DRIVER_ENDPOINT_PREFIX = '/driver/orders/';
 export const ORDER_CANCEL_CONFIRM_MESSAGE = 'Cancel this order?';
 export const ORDER_CANCEL_DEFAULT_HOME_PATH = '/client';
 export const ORDER_CANCEL_DRIVER_HOME_PATH = '/driver';
-export const ORDER_CANCEL_NETWORK_ERROR = 'Network error. Please try again.';
-export const ORDER_CANCEL_GENERIC_ERROR = 'Could not cancel the order.';
+export const ORDER_CANCEL_NETWORK_ERROR = 'Соединение потеряно. Пробуем снова скоро.';
+export const ORDER_CANCEL_GENERIC_ERROR = 'Не удалось отменить заказ.';
 export const DRIVER_ACTIVE_ORDER_PAGE_SELECTOR = '[data-driver-active-order-page]';
 
 const DEFAULT_ERROR_MESSAGES = {
-    401: 'Your session has expired. Please log in again.',
-    403: 'You cannot cancel this order.',
-    404: 'Order not found.',
-    409: 'Order status has already changed. Reload the page.',
-    419: 'Session expired. Reload the page and try again.',
-    422: 'The cancellation request is invalid.',
+    401: 'Ваша сессия истекла. Пожалуйста, войдите снова.',
+    403: 'Вы не можете отменить этот заказ.',
+    404: 'Заказ не найден.',
+    409: 'Статус заказа изменился. Перезагрузите страницу.',
+    419: 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+    422: 'Запрос на отмену неверен.',
 };
 
 function resolveLocation() {

@@ -389,7 +389,7 @@ describe('driver online vehicle profile requirement', () => {
         expect(link).not.toBeNull();
         expect(link.getAttribute('href')).toBe(DRIVER_PROFILE_PATH);
         expect(link.getAttribute('data-driver-profile-cta')).toBe('');
-        expect(link.textContent).toBe('Open vehicle profile');
+        expect(link.textContent).toBe('Открыть профиль водителя');
 
         expect(page.stateElement.getAttribute('data-driver-online-state')).toBe('offline');
         expect(page.onlineForm.hidden).toBe(false);

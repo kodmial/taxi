@@ -1,5 +1,5 @@
-const SW_VERSION = '1.0.0-3c06727';
-const CACHE_NAME = 'taxi-static-1.0.0-3c06727';
+const SW_VERSION = '1.0.0-a549669';
+const CACHE_NAME = 'taxi-static-1.0.0-a549669';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSET_PREFIX = '/build/assets/';
 

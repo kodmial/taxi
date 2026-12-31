@@ -107,8 +107,8 @@ function createPage(attributes = {}) {
             'data-order-id': '42',
             'data-error-403': 'Forbidden complete.',
             'data-error-409': 'Order already changed.',
-            'data-error-419': 'Session expired.',
-            'data-generic-error': 'Could not complete the trip.',
+            'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+            'data-generic-error': 'Не удалось完成旅程.',
             'data-network-error': 'Network down.',
             ...attributes,
         },
@@ -312,14 +312,14 @@ describe('order complete helpers', () => {
             location,
             fetchImpl: vi.fn().mockResolvedValue(jsonResponse(419, {})),
         });
-        expect(error.textContent).toBe('Session expired.');
+        expect(error.textContent).toBe('Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.');
 
         await submitOrderCompleteForm(form, {
             root,
             location,
             fetchImpl: vi.fn().mockResolvedValue(jsonResponse(500, null)),
         });
-        expect(error.textContent).toBe('Could not complete the trip.');
+        expect(error.textContent).toBe('Не удалось完成旅程.');
 
         const network = await submitOrderCompleteForm(form, {
             root,

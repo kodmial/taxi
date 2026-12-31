@@ -107,8 +107,8 @@ function createPage(attributes = {}) {
             'data-order-id': '42',
             'data-error-403': 'Forbidden arrival.',
             'data-error-409': 'Order already changed.',
-            'data-error-419': 'Session expired.',
-            'data-generic-error': 'Could not mark arrival.',
+            'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+            'data-generic-error': 'Не удалось отметьте прибытие.',
             'data-network-error': 'Network down.',
         },
         elements: [button],
@@ -119,8 +119,8 @@ function createPage(attributes = {}) {
             'data-order-id': '42',
             'data-error-403': 'Forbidden complete.',
             'data-error-409': 'Order status has already changed.',
-            'data-error-419': 'Session expired.',
-            'data-generic-error': 'Could not complete the trip.',
+            'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+            'data-generic-error': 'Не удалось начать trip.',
             'data-network-error': 'Network down.',
         },
         elements: [new FakeElement({ tagName: 'button', attributes: { type: 'submit' } })],
@@ -133,8 +133,8 @@ function createPage(attributes = {}) {
             'data-order-id': '42',
             'data-error-403': 'Forbidden start.',
             'data-error-409': 'Order already changed.',
-            'data-error-419': 'Session expired.',
-            'data-generic-error': 'Could not start the trip.',
+            'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+            'data-generic-error': 'Не удалось начать trip.',
             'data-network-error': 'Network down.',
         },
         elements: [error, button],
@@ -297,13 +297,13 @@ describe('order start helpers', () => {
             root,
             fetchImpl: vi.fn().mockResolvedValue(jsonResponse(419, {})),
         });
-        expect(error.textContent).toBe('Session expired.');
+        expect(error.textContent).toBe('Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.');
 
         await submitOrderStartForm(form, {
             root,
             fetchImpl: vi.fn().mockResolvedValue(jsonResponse(500, null)),
         });
-        expect(error.textContent).toBe('Could not start the trip.');
+        expect(error.textContent).toBe('Не удалось начать trip.');
 
         const network = await submitOrderStartForm(form, {
             root,
