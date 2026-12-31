@@ -46,7 +46,7 @@ test('registration form validation errors are displayed for required fields', as
             formData.append(key, value);
         }
         
-        form.submit();
+        form.requestSubmit();
     }, csrfValue);
 
     // Verify validation errors are shown
@@ -85,7 +85,7 @@ test('registration form can be submitted with valid data', async ({ page }, test
     await page.click('button[type="submit"]');
 
     // Should redirect based on role
-    await page.waitForURL('/client', { timeout: 5000 }).catch(() => {
+    await page.waitForURL('http://127.0.0.1:8000/client', { timeout: 5000 }).catch(() => {
         // Could also redirect to driver path
     });
 });
