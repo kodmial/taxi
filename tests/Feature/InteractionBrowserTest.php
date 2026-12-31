@@ -67,11 +67,12 @@ class InteractionBrowserTest extends TestCase
             DB::disconnect('sqlite');
             DB::purge('sqlite');
 
-            [$keyPort, $noKeyPort] = $this->reservePorts();
+            $keyPort = $this->reservePort();
             $keyBaseUrl = "http://127.0.0.1:{$keyPort}";
-            $noKeyBaseUrl = "http://127.0.0.1:{$noKeyPort}";
-
             $this->startServer($keyPort, $databasePath, 'test-map-key');
+
+            $noKeyPort = $this->reservePort();
+            $noKeyBaseUrl = "http://127.0.0.1:{$noKeyPort}";
             $this->startServer($noKeyPort, $databasePath, '');
 
             $node = new Process(
@@ -173,42 +174,28 @@ class InteractionBrowserTest extends TestCase
         $this->assertTrue(DriverProfile::where('user_id', $driverOrders->id)->exists());
     }
 
-    private function reservePorts(): array
+    private function reservePort(): int
     {
-        $ports = [];
+        $socket = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
 
-        for ($i = 0; $i < 2; $i++) {
-            $socket = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
-
-            if ($socket === false) {
-                $this->releaseReservedSockets();
-                $this->fail("Could not reserve a loopback port: {$errstr} ({$errno})");
-            }
-
-            $name = stream_socket_get_name($socket, false);
-            $separator = strrpos((string) $name, ':');
-            $port = (int) substr((string) $name, $separator + 1);
-            $this->reservedSockets[$port] = $socket;
-            $ports[] = $port;
+        if ($socket === false) {
+            $this->releaseReservedSockets();
+            $this->fail("Could not reserve a loopback port: {$errstr} ({$errno})");
         }
 
-        return $ports;
+        $name = (string) stream_socket_get_name($socket, false);
+        $separator = strrpos($name, ':');
+        $port = (int) substr($name, $separator + 1);
+        $this->reservedSockets[] = $socket;
+
+        return $port;
     }
 
     /**
-     * Keep reserved sockets open until the matching server starts so another
-     * process cannot take the port between discovery and php -S binding.
+     * Close every reservation socket before spawning a server. Reserved
+     * listener sockets must never be inherited by a child php -S process,
+     * otherwise that child keeps the port bound to an unaccepted backlog.
      */
-    private function releaseReservedPort(int $port): void
-    {
-        if (! isset($this->reservedSockets[$port])) {
-            return;
-        }
-
-        fclose($this->reservedSockets[$port]);
-        unset($this->reservedSockets[$port]);
-    }
-
     private function releaseReservedSockets(): void
     {
         foreach ($this->reservedSockets as $socket) {
@@ -250,7 +237,7 @@ class InteractionBrowserTest extends TestCase
             'VITE_YANDEX_MAPS_API_KEY' => '',
         ]);
 
-        $this->releaseReservedPort($port);
+        $this->releaseReservedSockets();
 
         $process = new Process(
             [PHP_BINARY, '-S', "127.0.0.1:{$port}", $router],
@@ -275,21 +262,45 @@ class InteractionBrowserTest extends TestCase
                 );
             }
 
-            $connection = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
+            if ($this->serverResponds($port)) {
+                usleep(50000);
+                $process->getIncrementalErrorOutput();
 
-            if (is_resource($connection)) {
-                fclose($connection);
+                if ($process->isRunning()) {
+                    return;
+                }
 
-                return;
+                continue;
             }
 
             usleep(100000);
         }
 
         $this->fail(
-            "PHP server did not accept connections on port {$port}: "
+            "PHP server did not respond on port {$port}: "
             .trim($process->getErrorOutput()."\n".$process->getOutput()),
         );
+    }
+
+    /**
+     * Confirm the launched PHP server actually accepts and answers an HTTP
+     * request (a raw TCP connect could succeed through an inherited backlog).
+     */
+    private function serverResponds(int $port): bool
+    {
+        $connection = @stream_socket_client("tcp://127.0.0.1:{$port}", $errno, $errstr, 0.2);
+
+        if (! is_resource($connection)) {
+            return false;
+        }
+
+        stream_set_timeout($connection, 1);
+        $request = "GET /up HTTP/1.1\r\nHost: 127.0.0.1:{$port}\r\nConnection: close\r\n\r\n";
+        @fwrite($connection, $request);
+        $statusLine = @fgets($connection);
+        fclose($connection);
+
+        return is_string($statusLine) && preg_match('#^HTTP/1\.[01] 200\b#', $statusLine) === 1;
     }
 
     private function processEnvironment(array $overrides): array
