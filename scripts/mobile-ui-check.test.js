@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PNG } from 'pngjs';
 import {
     assertScreenshotMatchesBaseline,
@@ -6,7 +6,12 @@ import {
     compareScreenshotBuffers,
     validateCriticalElementReport,
     validateOverflowMetrics,
+    waitForSettledState,
 } from './mobile-ui-check.mjs';
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
 
 const VALID_METRICS = {
     viewportWidth: 360,
@@ -29,6 +34,88 @@ function solidPng(width, height, rgba) {
 }
 
 describe('mobile UI checks', () => {
+    it('waits for fonts, pending images, image decoding and two animation frames', async () => {
+        let resolveFonts;
+        let loadPendingImage;
+        let decodeCalls = 0;
+        let animationFrames = 0;
+        const order = [];
+        const pendingImage = {
+            complete: false,
+            naturalWidth: 0,
+            addEventListener(type, callback) {
+                if (type === 'load') {
+                    loadPendingImage = () => {
+                        pendingImage.complete = true;
+                        pendingImage.naturalWidth = 20;
+                        order.push('image-load');
+                        callback();
+                    };
+                }
+            },
+            decode() {
+                decodeCalls += 1;
+                order.push('image-decode');
+
+                return Promise.resolve();
+            },
+        };
+        const readyImage = {
+            complete: true,
+            naturalWidth: 10,
+            addEventListener() {
+                throw new Error('complete images should not wait for load events');
+            },
+            decode() {
+                decodeCalls += 1;
+                order.push('ready-decode');
+
+                return Promise.resolve();
+            },
+        };
+        vi.stubGlobal('document', {
+            fonts: {
+                ready: new Promise((resolve) => {
+                    resolveFonts = () => {
+                        order.push('fonts');
+                        resolve();
+                    };
+                }),
+            },
+            images: [pendingImage, readyImage],
+        });
+        vi.stubGlobal('requestAnimationFrame', (callback) => {
+            animationFrames += 1;
+            order.push(`raf-${animationFrames}`);
+            callback();
+        });
+
+        const settled = waitForSettledState({ evaluate: async (callback) => callback() });
+        await Promise.resolve();
+        expect(animationFrames).toBe(0);
+
+        resolveFonts();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(loadPendingImage).toBeDefined();
+        expect(animationFrames).toBe(0);
+        expect(decodeCalls).toBe(0);
+
+        loadPendingImage();
+        await settled;
+
+        expect(decodeCalls).toBe(2);
+        expect(animationFrames).toBe(2);
+        expect(order).toEqual([
+            'fonts',
+            'image-load',
+            'image-decode',
+            'ready-decode',
+            'raf-1',
+            'raf-2',
+        ]);
+    });
+
     it('validates document, body, and element overflow metrics', () => {
         expect(validateOverflowMetrics(VALID_METRICS, 360)).toBe(VALID_METRICS);
         expect(() => validateOverflowMetrics({ ...VALID_METRICS, documentScrollWidth: 390 }, 360))

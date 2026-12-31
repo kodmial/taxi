@@ -1,13 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-    subscribePosition,
-    subscribeGeolocationError,
-    getLastPosition,
-    startGeolocationWatch,
-    stopGeolocationWatch,
-} from './geo.js';
-
 class MemoryStorage {
     constructor(initial = {}) {
         this.store = new Map(Object.entries(initial));
@@ -26,14 +18,45 @@ class MemoryStorage {
     }
 }
 
-// Follow the exact pattern from the existing geo.test.js
-function createFakeGeolocation() {
+class FakeWindow {
+    constructor() {
+        this.listeners = new Map();
+        this.events = [];
+    }
+
+    addEventListener(type, listener) {
+        const list = this.listeners.get(type) || [];
+        list.push(listener);
+        this.listeners.set(type, list);
+    }
+
+    removeEventListener(type, listener) {
+        const list = this.listeners.get(type) || [];
+        this.listeners.set(
+            type,
+            list.filter((entry) => entry !== listener),
+        );
+    }
+
+    dispatchEvent(event) {
+        this.events.push(event);
+
+        for (const listener of [...(this.listeners.get(event.type) || [])]) {
+            listener(event);
+        }
+
+        return true;
+    }
+}
+
+function createGeolocation() {
     let successCallback = null;
     let errorCallback = null;
     const geolocation = {
-        watchPosition: vi.fn((success, errorFn, options) => {
+        watchPosition: vi.fn((success, error) => {
             successCallback = success;
-            errorCallback = errorFn;
+            errorCallback = error;
+
             return 42;
         }),
         clearWatch: vi.fn(),
@@ -44,105 +67,172 @@ function createFakeGeolocation() {
         emitPosition(position) {
             successCallback?.(position);
         },
-        emitError(errorCode) {
-            errorCallback?.(errorCode);
+        emitError(error) {
+            errorCallback?.(error);
         },
     };
 }
 
+let geo = null;
+
+async function loadGeo() {
+    vi.resetModules();
+    geo = await import('./geo.js');
+
+    return geo;
+}
+
+afterEach(() => {
+    geo?.stopGeolocationWatch();
+    geo = null;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
+
 describe('geolocation interaction tests', () => {
-    afterEach(() => {
-        vi.useRealTimers();
-        vi.unstubAllGlobals();
-    });
-
-    it('granted geolocation stores position and restores on getLastPosition', () => {
-        const stored = {
-            latitude: 55.751244,
-            longitude: 37.618423,
-            accuracy: 100,
-            updatedAt: new Date().toISOString(),
-        };
-        const storage = new MemoryStorage({ 'taxi.geo.last': JSON.stringify(stored) });
-        vi.stubGlobal('sessionStorage', storage);
-
-        const { geolocation, emitPosition } = createFakeGeolocation();
-        startGeolocationWatch({ geolocation });
-
-        // Emit a position - this should update lastPosition and sessionStorage
-        emitPosition({ coords: { latitude: 55.751244, longitude: 37.618423, accuracy: 100 } });
-
-        expect(getLastPosition()).not.toBeNull();
-        expect(getLastPosition().latitude).toBe(55.751244);
-        expect(getLastPosition().longitude).toBe(37.618423);
-    });
-
-    it('denied geolocation (code 1) falls back to manual mode', () => {
+    it('processes a real granted watch position into state, storage, subscribers and event', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-06-01T12:00:00.000Z'));
         const storage = new MemoryStorage();
+        const win = new FakeWindow();
         vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const module = await loadGeo();
+        const positions = [];
+        const errors = [];
+        module.subscribePosition((position) => positions.push(position));
+        module.subscribeGeolocationError((error) => errors.push(error));
+        const { geolocation, emitPosition } = createGeolocation();
 
-        const { geolocation, emitError } = createFakeGeolocation();
-        startGeolocationWatch({ geolocation });
+        expect(module.startGeolocationWatch({ geolocation })).toBe(42);
+        emitPosition({
+            coords: { latitude: 59.9343, longitude: 30.3351, accuracy: 7 },
+            timestamp: Date.now(),
+        });
 
-        // Emit the error (denied)
+        const expected = {
+            latitude: 59.9343,
+            longitude: 30.3351,
+            accuracy: 7,
+            updatedAt: '2026-06-01T12:00:00.000Z',
+        };
+
+        expect(module.getLastPosition()).toEqual(expected);
+        expect(positions).toEqual([expected]);
+        expect(errors).toEqual([]);
+        expect(JSON.parse(storage.getItem('taxi.geo.last'))).toEqual(expected);
+        const positionEvent = win.events.find((event) => event.type === 'taxi:geo:position');
+        expect(positionEvent?.detail).toEqual(expected);
+        expect(win.events.some((event) => event.type === 'taxi:geo:error')).toBe(false);
+    });
+
+    it('emits distinct denied error events without fabricating a position', async () => {
+        const storage = new MemoryStorage();
+        const win = new FakeWindow();
+        vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const module = await loadGeo();
+        const positions = [];
+        const errors = [];
+        module.subscribePosition((position) => positions.push(position));
+        module.subscribeGeolocationError((error) => errors.push(error));
+        const { geolocation, emitError } = createGeolocation();
+
+        module.startGeolocationWatch({ geolocation });
         emitError({ code: 1, message: 'denied' });
 
-        // After denied, the system should be in a consistent state
-        // (the real implementation falls back to manual input mode)
-        const lastPos = getLastPosition();
-        // The behavior depends on the implementation - verify it does not crash
-        // and the stored position is cleared or remains as last valid
-        expect(lastPos).not.toBeNull();
+        expect(errors).toEqual([{ code: 1, message: 'denied' }]);
+        expect(positions).toEqual([]);
+        expect(module.getLastPosition()).toBeNull();
+        expect(storage.getItem('taxi.geo.last')).toBeNull();
+        const errorEvent = win.events.find((event) => event.type === 'taxi:geo:error');
+        expect(errorEvent?.detail).toEqual({ code: 1, message: 'denied' });
     });
 
-    it('unavailable geolocation (code 3) falls back gracefully', () => {
+    it('emits unavailable error code 2 while preserving the last valid position', async () => {
         const storage = new MemoryStorage();
+        const win = new FakeWindow();
         vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const module = await loadGeo();
+        const errors = [];
+        module.subscribeGeolocationError((error) => errors.push(error));
+        const { geolocation, emitPosition, emitError } = createGeolocation();
 
-        const { geolocation, emitError } = createFakeGeolocation();
-        startGeolocationWatch({ geolocation });
+        module.startGeolocationWatch({ geolocation });
+        emitPosition({
+            coords: { latitude: 55.75, longitude: 37.61, accuracy: 5 },
+            timestamp: 1000,
+        });
+        emitError({ code: 2, message: 'unavailable' });
 
-        emitError({ code: 3, message: 'unavailable' });
-
-        const lastPos = getLastPosition();
-        // Similar to denied, the system handles it gracefully
-        expect(lastPos).not.toBeNull();
+        expect(errors).toEqual([{ code: 2, message: 'unavailable' }]);
+        expect(module.getLastPosition()).toMatchObject({
+            latitude: 55.75,
+            longitude: 37.61,
+            accuracy: 5,
+        });
+        expect(JSON.parse(storage.getItem('taxi.geo.last'))).toMatchObject({
+            latitude: 55.75,
+            longitude: 37.61,
+        });
+        expect(
+            win.events.filter((event) => event.type === 'taxi:geo:error').map((event) => event.detail.code),
+        ).toEqual([2]);
     });
 
-    it('timeout geolocation (code 3) falls back gracefully', () => {
+    it('emits timeout error code 3 distinctly from unavailable', async () => {
         const storage = new MemoryStorage();
+        const win = new FakeWindow();
         vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const module = await loadGeo();
+        const errors = [];
+        module.subscribeGeolocationError((error) => errors.push(error));
+        const { geolocation, emitError } = createGeolocation();
 
-        const { geolocation, emitError } = createFakeGeolocation();
-        startGeolocationWatch({ geolocation });
-
+        module.startGeolocationWatch({ geolocation });
         emitError({ code: 3, message: 'timeout' });
 
-        const lastPos = getLastPosition();
-        expect(lastPos).not.toBeNull();
+        expect(errors).toEqual([{ code: 3, message: 'timeout' }]);
+        expect(module.getLastPosition()).toBeNull();
+        const errorEvent = win.events.find((event) => event.type === 'taxi:geo:error');
+        expect(errorEvent?.detail).toEqual({ code: 3, message: 'timeout' });
+        expect(errorEvent?.detail.code).not.toBe(2);
     });
 
-    it('stopping watch cleans up and position is preserved', () => {
-        const stored = {
+    it('stopGeolocationWatch clears the active watcher and ignores later callbacks', async () => {
+        const storage = new MemoryStorage();
+        const win = new FakeWindow();
+        vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const module = await loadGeo();
+        const positions = [];
+        const errors = [];
+        module.subscribePosition((position) => positions.push(position));
+        module.subscribeGeolocationError((error) => errors.push(error));
+        const { geolocation, emitPosition, emitError } = createGeolocation();
+        const watchId = module.startGeolocationWatch({ geolocation });
+
+        emitPosition({
+            coords: { latitude: 55.751244, longitude: 37.618423, accuracy: 10 },
+            timestamp: 1000,
+        });
+        expect(module.stopGeolocationWatch()).toBe(true);
+        expect(geolocation.clearWatch).toHaveBeenCalledWith(watchId);
+
+        emitPosition({
+            coords: { latitude: 56, longitude: 38, accuracy: 10 },
+            timestamp: 2000,
+        });
+        emitError({ code: 1, message: 'denied after stop' });
+
+        expect(positions).toHaveLength(1);
+        expect(errors).toEqual([]);
+        expect(module.getLastPosition()).toMatchObject({
             latitude: 55.751244,
             longitude: 37.618423,
-            accuracy: 100,
-            updatedAt: new Date().toISOString(),
-        };
-        const storage = new MemoryStorage({ 'taxi.geo.last': JSON.stringify(stored) });
-        vi.stubGlobal('sessionStorage', storage);
-
-        const { geolocation, emitPosition } = createFakeGeolocation();
-        const watchId = startGeolocationWatch({ geolocation });
-
-        // Emit position before stopping
-        emitPosition({ coords: { latitude: 55.751244, longitude: 37.618423, accuracy: 100 } });
-
-        stopGeolocationWatch();
-
-        // After stopping, the stored position should still be available
-        const pos = getLastPosition();
-        expect(pos).not.toBeNull();
-        expect(pos.latitude).toBe(55.751244);
+        });
+        expect(module.stopGeolocationWatch()).toBe(false);
     });
 });

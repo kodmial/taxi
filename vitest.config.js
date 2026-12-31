@@ -2,7 +2,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
     test: {
-        dir: 'resources/js',
+        dir: '.',
+        include: ['resources/js/**/*.test.js', 'scripts/**/*.test.js'],
         coverage: {
             provider: 'v8',
             include: ['resources/js/**/*.js'],

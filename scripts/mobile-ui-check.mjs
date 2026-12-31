@@ -34,6 +34,31 @@ const MIME_TYPES = {
     '.woff2': 'font/woff2',
 };
 
+export async function waitForSettledState(page) {
+    await page.evaluate(async () => {
+        await document.fonts?.ready;
+
+        const images = Array.from(document.images ?? []);
+
+        await Promise.all(images.map((image) => {
+            if (image.complete) {
+                return Promise.resolve();
+            }
+
+            return new Promise((resolve) => {
+                image.addEventListener('load', resolve, { once: true });
+                image.addEventListener('error', resolve, { once: true });
+            });
+        }));
+
+        await Promise.all(images
+            .filter((image) => image.complete && image.naturalWidth > 0)
+            .map((image) => image.decode?.().catch(() => {})));
+
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+}
+
 export function baselineFileName(name, width, height) {
     return `${name}-${width}x${height}.png`;
 }
@@ -156,10 +181,9 @@ function rewriteHtml(html, origin, appUrl) {
 
     output = output.replace(/https?:\/\/localhost(?::\d+)?/g, origin);
 
-    // Application scripts must execute for real interaction tests.
-    // Only strip inline event handlers that could interfere with deterministic stubs,
-    // but keep <script src="..."> tags so the real Vite bundle runs.
-    return output.replace(/<script\b(?!.*\bsrc\b)[^>]*>\s*<\/script>/gi, ''); // only empty scripts (preserve src= tags)
+    // Static layout and screenshot checks do not need application scripts.
+    // Removing them avoids polling/geolocation work changing the rendered UI.
+    return output.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 }
 
 function startFixtureServer(fixtures, publicDir, appUrl) {
@@ -515,11 +539,10 @@ export async function runMobileUiCheck(options = {}) {
                 for (const fixture of fixtures) {
                     const url = `${origin}${fixture.route}?state=${encodeURIComponent(fixture.name)}`;
                     await page.goto(url, { waitUntil: 'load', timeout: 30000 });
-                    await page.evaluate(() => document.fonts?.ready);
                     await page.addStyleTag({
                         content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}',
                     });
-                    await page.waitForTimeout(20);
+                    await waitForSettledState(page);
 
                     const metrics = await page.evaluate(buildMeasureExpression(fixture, viewport));
                     validateOverflowMetrics(metrics, width);
