@@ -12,7 +12,7 @@ import { initOrderCompleteForms } from './order-complete.js';
 import { initOrderCancelForms } from './order-cancel.js';
 import { initOrderPolling } from './order-polling.js';
 import { initServiceWorker } from './pwa.js';
-import { initMapElements } from './yandex-maps.js';
+import { initMapElements, initLocationButton } from './yandex-maps.js';
 
 const sheetSelector = '[data-sheet]';
 
@@ -186,4 +186,5 @@ const availableOrdersPoller = initAvailableOrdersPolling(document);
 void initMapElements(document).then(() => {
     orderPoller?.refresh();
     availableOrdersPoller?.refresh();
+    initLocationButton();
 });
