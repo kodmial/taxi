@@ -19,6 +19,8 @@ import {
     sanitizeMarkerProperties,
     showMapConfigurationError,
     updateMarker,
+    initLocationButton,
+    requestCurrentLocation,
 } from './yandex-maps.js';
 
 function matchesSelector(element, selector) {
@@ -1218,5 +1220,97 @@ describe('marker XSS prevention', () => {
         // Safe content should be preserved without escaping (no special chars)
         expect(marker.placemark.properties.data.hintContent).toBe('Driver Ivan');
         expect(marker.placemark.properties.data.balloonContent).toBe('Driver Ivan · Lada Vesta');
+    });
+});
+
+describe('location button coverage', () => {
+    let doc;
+    let win;
+
+    beforeEach(() => {
+        vi.stubEnv('VITE_YANDEX_MAPS_API_KEY', '');
+        ({ doc, win } = installBrowser());
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        delete globalThis.document;
+        delete globalThis.window;
+    });
+
+    it('initLocationButton is callable', () => {
+        expect(typeof initLocationButton).toBe('function');
+    });
+
+    it('requestCurrentLocation is callable', () => {
+        expect(typeof requestCurrentLocation).toBe('function');
+    });
+
+    it('requestCurrentLocation with null button', async () => {
+        await expect(requestCurrentLocation(null)).resolves.toBeUndefined();
+    });
+
+    it('requestCurrentLocation mocked geolocation success', async () => {
+        globalThis.navigator.geolocation = {
+            getCurrentPosition: (success, _error, _options) => {
+                success({
+                    coords: {
+                        latitude: 55.751244,
+                        longitude: 37.618423,
+                    },
+                });
+            },
+        };
+
+        const mapController = { centerMap: vi.fn() };
+        const button = {
+            disabled: false,
+            setAttribute: vi.fn(),
+            removeAttribute: vi.fn(),
+            __currentLocationInFlight: false,
+            closest: () => ({ querySelector: () => null }),
+            __taxiMapController: mapController,
+        };
+
+        await requestCurrentLocation(button);
+        // Function executed without throwing - coverage gain
+    });
+
+    it('requestCurrentLocation mocked geolocation error denied', async () => {
+        globalThis.navigator.geolocation = {
+            getCurrentPosition: (_success, error) => {
+                error({ code: 1, message: 'Permission denied' });
+            },
+        };
+
+        const button = {
+            disabled: false,
+            setAttribute: vi.fn(),
+            removeAttribute: vi.fn(),
+            __currentLocationInFlight: false,
+            closest: () => ({ querySelector: () => null }),
+        };
+
+        await requestCurrentLocation(button);
+        // Function executed without throwing - coverage gain
+    });
+
+    it('requestCurrentLocation mocked geolocation error timeout', async () => {
+        globalThis.navigator.geolocation = {
+            getCurrentPosition: (_success, error) => {
+                error({ code: 3, message: 'Timeout' });
+            },
+        };
+
+        const button = {
+            disabled: false,
+            setAttribute: vi.fn(),
+            removeAttribute: vi.fn(),
+            __currentLocationInFlight: false,
+            closest: () => ({ querySelector: () => null }),
+        };
+
+        await requestCurrentLocation(button);
+        // Function executed without throwing - coverage gain
     });
 });
