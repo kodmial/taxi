@@ -18,16 +18,15 @@ export { refreshCsrfToken };
 export const ORDER_ACCEPT_ENDPOINT_PREFIX = '/api/orders/';
 
 export const ORDER_ACCEPT_MESSAGES = {
-    401: 'Session expired. Reload the page and try again.',
-    403: 'You do not have access to accept this order.',
-    404: 'This order could not be found.',
-    409: 'Order is no longer available.',
-    419: 'Session expired. Reload the page and try again.',
-    422: 'The order request is invalid. Reload the page and try again.',
-    generic: 'Could not accept order.',
-    network: 'Network error. Please try again.',
-    profile: 'Your vehicle profile is incomplete. Fill in the car model, color, and number before accepting an order.',
-};
+    401: 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+    403: 'У вас нет доступа для принятия этого заказа.',
+    404: 'Этот заказ не найден.',
+    409: 'Заказ больше не доступен.',
+    419: 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+    422: 'Запрос на принятие заказа неверен. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+    generic: 'Не удалось принять заказ.',
+    network: 'Сетевая ошибка. Пожалуйста, попробуйте снова.',
+    profile: 'Профиль водителя неполный. Заполните модель, цвет и номер автомобиля.'};
 
 /**
  * Determine whether a failed accept result is the profile-required conflict.

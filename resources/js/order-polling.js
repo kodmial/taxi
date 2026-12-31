@@ -15,8 +15,8 @@ export const ORDER_POLL_MAX_BACKOFF_MS = 30000;
 
 export const ORDER_MARKER_CLIENT_ID = 'order-client';
 export const ORDER_MARKER_DRIVER_ID = 'order-driver';
-export const ORDER_NETWORK_ERROR_MESSAGE = 'Connection lost. Retrying shortly.';
-export const ORDER_LOAD_ERROR_MESSAGE = 'Unable to update the order. Retrying shortly.';
+export const ORDER_NETWORK_ERROR_MESSAGE = 'Соединение потеряно. Пробуем снова скоро.';
+export const ORDER_LOAD_ERROR_MESSAGE = 'Не удалось обновить заказ. Попробуйте скоро.';
 
 const TERMINAL_STATUSES = new Set(['completed', 'cancelled']);
 const ACTIVE_STATUSES = new Set(['new', 'accepted', 'arrived', 'in_progress']);

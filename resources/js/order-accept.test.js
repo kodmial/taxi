@@ -131,10 +131,10 @@ function createPage(attributes = {}) {
             'data-order-id': '42',
             'data-error-403': 'No access to accept this order.',
             'data-error-409': 'Order already taken.',
-            'data-error-419': 'Session expired. Reload and try again.',
+            'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
             'data-error-422': 'Invalid accept request.',
-            'data-generic-error': 'Could not accept order.',
-            'data-network-error': 'Network down.',
+            'data-generic-error': 'Не удалось принять заказ.',
+            'data-network-error': 'Сетевая ошибка. Пожалуйста, попробуйте снова.',
             ...attributes,
         },
         elements: [tokenInput, button, error],
@@ -357,14 +357,14 @@ describe('order acceptance form handling', () => {
             fetchImpl: vi.fn().mockResolvedValue(jsonResponse(500, null)),
             redirect: false,
         });
-        expect(error.textContent).toBe('Could not accept order.');
+        expect(error.textContent).toBe('Не удалось принять заказ.');
 
         await submitOrderAcceptForm(form, {
             root,
             fetchImpl: vi.fn().mockRejectedValue(new Error('offline')),
             redirect: false,
         });
-        expect(error.textContent).toBe('Network down.');
+        expect(error.textContent).toBe('Сетевая ошибка. Пожалуйста, попробуйте снова.');
     });
 
     it('uses safe defaults for forms and roots without expected APIs', async () => {
@@ -494,7 +494,7 @@ describe('accept order acceptance criteria', () => {
             },
         }));
         expect(error.hidden).toBe(false);
-        expect(error.textContent).toBe('Session expired. Reload and try again.');
+        expect(error.textContent).toBe('Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.');
         expect(tokenInput.value).toBe('refreshed-csrf-token');
         expect(tokenInput.getAttribute('value')).toBe('refreshed-csrf-token');
         expect(location.assign).not.toHaveBeenCalled();
@@ -744,7 +744,7 @@ describe('accept order vehicle profile requirement', () => {
             fetchImpl: vi.fn().mockRejectedValue(new Error('offline')),
             redirect: false,
         });
-        expect(error.textContent).toBe('Network down.');
+        expect(error.textContent).toBe('Сетевая ошибка. Пожалуйста, попробуйте снова.');
         expect(profileLinkOf(error)).toBeNull();
 
         expect(isProfileRequiredAcceptError({ status: 409, payload: { message: 'Taken.' } })).toBe(false);

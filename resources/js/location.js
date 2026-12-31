@@ -15,6 +15,7 @@ export const GEOLOCATION_DENIED_MESSAGE =
     'Доступ к геолокации запрещен. Включите доступ к определению местоположения, чтобы показать вашу позицию.';
 export const GEOLOCATION_ERROR_MESSAGE =
     'Не удалось определить ваше текущее местоположение.';
+export const GEOLOCATION_YOUR_LOCATION_MESSAGE = 'Вы здесь';
 
 let cleanupActiveTracking = null;
 
@@ -331,7 +332,7 @@ export function initLocationTracking(root = typeof document !== 'undefined' ? do
                 } else if (typeof controller.addMarker === 'function') {
                     const addedId = controller.addMarker(LOCATION_MARKER_ID, {
                         coords,
-                        properties: { hintContent: 'Your location' },
+                        properties: { hintContent: GEOLOCATION_YOUR_LOCATION_MESSAGE },
                         options: { preset: 'islands#blueCircleDotIcon' },
                     });
 

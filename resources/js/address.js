@@ -19,15 +19,15 @@ export const ADDRESS_RESULT_FIELDS = Object.freeze([
     'destination_lat',
     'destination_lng',
 ]);
-export const EMPTY_ADDRESS_MESSAGE = 'Enter an address.';
-export const PICKUP_EMPTY_MESSAGE = 'Enter the pickup address.';
-export const DESTINATION_EMPTY_MESSAGE = 'Enter the destination address.';
-export const GEOCODER_ERROR_MESSAGE = 'Unable to find the address. Please try again.';
+export const EMPTY_ADDRESS_MESSAGE = 'Введите адрес.';
+export const PICKUP_EMPTY_MESSAGE = 'Введите адрес посадки.';
+export const DESTINATION_EMPTY_MESSAGE = 'Введите адрес назначения.';
+export const GEOCODER_ERROR_MESSAGE = 'Не удалось найти адрес. Пожалуйста, попробуйте снова.';
 export const GEOLOCATION_MANUAL_MESSAGE =
-    'Location is unavailable. Enter the pickup address manually.';
-export const ORDER_SUBMIT_ERROR_MESSAGE = 'Unable to create the order. Please try again.';
-export const ORDER_CONFLICT_MESSAGE = 'You already have an active order.';
-export const SELECT_ON_MAP_MESSAGE = 'Select a point on the map.';
+    'Определение местоположения недоступно. Введите адрес посадки вручную.';
+export const ORDER_SUBMIT_ERROR_MESSAGE = 'Не удалось создать заказ. Пожалуйста, попробуйте снова.';
+export const ORDER_CONFLICT_MESSAGE = 'У вас уже есть активный заказ.';
+export const SELECT_ON_MAP_MESSAGE = 'Выберите точку на карте.';
 
 function isObject(value) {
     return value !== null && typeof value === 'object';
@@ -816,7 +816,7 @@ export function createAddressController(form, options = {}) {
             const descriptor = {
                 coords: [state.lat, state.lng],
                 properties: {
-                    hintContent: field === 'pickup' ? 'Pickup' : 'Destination',
+                    hintContent: field === 'pickup' ? 'Посадка' : 'Назначение',
                 },
             };
             const exists = typeof mapController.hasMarker === 'function'

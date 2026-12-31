@@ -178,13 +178,13 @@ function createPage(attributes = {}, options = {}) {
             'data-order-id': '42',
             'data-home-url': '/client',
             'data-confirm': 'Cancel this order?',
-            'data-error-403': 'Forbidden cancellation.',
-            'data-error-404': 'Order missing.',
-            'data-error-409': 'Order already changed.',
-            'data-error-419': 'Session expired.',
-            'data-error-422': 'Invalid cancellation.',
-            'data-generic-error': 'Could not cancel.',
-            'data-network-error': 'Network down.',
+            'data-error-403': 'Вы не можете отменить этот заказ.',
+            'data-error-404': 'Заказ не найден.',
+            'data-error-409': 'Статус заказа изменился. Перезагрузите страницу.',
+            'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+            'data-error-422': 'Запрос на отмену неверен.',
+            'data-generic-error': 'Не удалось отменить заказ.',
+            'data-network-error': 'Соединение потеряно. Пробуем снова скоро.',
             ...attributes,
         },
         children: [button],
@@ -311,13 +311,13 @@ function createDriverPage(attributes = {}) {
             'data-home-url': '/driver',
             'data-confirm': 'Cancel this order?',
             'data-error-401': 'Session gone.',
-            'data-error-403': 'Driver cannot cancel.',
-            'data-error-404': 'Order missing.',
-            'data-error-409': 'Order already changed.',
-            'data-error-419': 'Session expired.',
-            'data-error-422': 'Invalid cancellation.',
-            'data-generic-error': 'Could not cancel.',
-            'data-network-error': 'Network down.',
+            'data-error-403': 'Вы не можете отменить этот заказ.',
+            'data-error-404': 'Заказ не найден.',
+            'data-error-409': 'Статус заказа изменился. Перезагрузите страницу.',
+            'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
+            'data-error-422': 'Запрос на отмену неверен.',
+            'data-generic-error': 'Не удалось отменить заказ.',
+            'data-network-error': 'Соединение потеряно. Пробуем снова скоро.',
             ...attributes,
         },
         children: [button],
@@ -680,11 +680,11 @@ describe('order cancellation form submission', () => {
     });
 
     it.each([
-        [403, 'You cannot cancel this order.', null, 'Forbidden cancellation.'],
-        [404, 'Order not found.', null, 'Order missing.'],
-        [409, 'Order status has already changed. Reload the page.', null, 'Order already changed.'],
-        [419, 'Session expired. Reload the page and try again.', null, 'Session expired.'],
-        [422, 'The cancellation request is invalid.', null, 'Invalid cancellation.'],
+        [403, 'Вы не можете отменить этот заказ.', null, 'Вы не можете отменить этот заказ.'],
+        [404, 'Заказ не найден.', null, 'Заказ не найден.'],
+        [409, 'Статус заказа изменился. Перезагрузите страницу.', null, 'Статус заказа изменился. Перезагрузите страницу.'],
+        [419, 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.', null, 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.'],
+        [422, 'Запрос на отмену неверен.', null, 'Запрос на отмену неверен.'],
     ])('shows a clear error for HTTP %i without faking cancellation', async (status, defaultMessage, payload, formFallback) => {
         const page = createPage();
         const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(status, payload));
@@ -743,7 +743,7 @@ describe('order cancellation form submission', () => {
                 message: '   ',
             })),
         });
-        expect(page.cancelError.textContent).toBe('Invalid cancellation.');
+        expect(page.cancelError.textContent).toBe('Запрос на отмену неверен.');
 
         const genericPage = createPage({
             'data-error-500': '',
@@ -1057,11 +1057,11 @@ describe('driver active order cancellation (CANCEL-01)', () => {
     });
 
     it.each([
-        [403, 'Driver cannot cancel.'],
-        [404, 'Order missing.'],
-        [409, 'Order already changed.'],
-        [419, 'Session expired.'],
-        [422, 'Invalid cancellation.'],
+        [403, 'Вы не можете отменить этот заказ.'],
+        [404, 'Заказ не найден.'],
+        [409, 'Статус заказа изменился. Перезагрузите страницу.'],
+        [419, 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.'],
+        [422, 'Запрос на отмену неверен.'],
     ])('shows HTTP %i as an error without changing the active state or stopping polling', async (status, expected) => {
         const page = createDriverPage();
         const { poller } = attachDriverPoller(page);

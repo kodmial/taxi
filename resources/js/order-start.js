@@ -187,8 +187,8 @@ export async function submitOrderStartForm(form, options = {}) {
         const fallback = form && typeof form.getAttribute === 'function'
             ? form.getAttribute(`data-error-${result.status}`)
                 || form.getAttribute('data-generic-error')
-                || 'Could not start the trip.'
-            : 'Could not start the trip.';
+                || 'Не удалось начать поездку.'
+            : 'Не удалось начать поездку.';
         const networkFallback = form && typeof form.getAttribute === 'function'
             ? form.getAttribute('data-network-error') || fallback
             : fallback;

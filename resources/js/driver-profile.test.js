@@ -319,7 +319,7 @@ describe('driver profile submission', () => {
             car_number: 'A123BC',
         });
         expect(form.fields._method.value).toBe('PUT');
-        expect(form.feedback.textContent).toBe('Vehicle profile saved.');
+        expect(form.feedback.textContent).toBe('Профиль сохранён.');
         expect(form.feedback.classList.contains('text-green-700')).toBe(true);
         expect(form.errors.classList.contains('hidden')).toBe(true);
     });
@@ -398,7 +398,7 @@ describe('driver profile submission', () => {
 
         expect(fallback.ok).toBe(false);
         expect(fallback.status).toBe(500);
-        expect(form.feedback.textContent).toBe('Unable to save the vehicle profile.');
+        expect(form.feedback.textContent).toBe('Профиль не сохранен.');
     });
 
     it('shows a friendly error when the network request fails or JSON is malformed', async () => {
@@ -412,7 +412,7 @@ describe('driver profile submission', () => {
         });
 
         expect(networkError).toEqual({ ok: false, status: 0, data: null });
-        expect(form.feedback.textContent).toBe('Unable to save the profile. Please try again.');
+        expect(form.feedback.textContent).toBe('Профиль не сохранен. Пожалуйста, попробуйте снова.');
         expect(form.feedback.classList.contains('text-red-700')).toBe(true);
 
         const malformed = await submitDriverProfileForm(form, {
