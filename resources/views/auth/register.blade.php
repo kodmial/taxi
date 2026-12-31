@@ -12,6 +12,28 @@
             <form method="POST" action="{{ route('register') }}" class="mt-4 flex min-h-0 flex-1 flex-col gap-3" data-auth-form="register">
                 @csrf
 
+                @include('components.errors')
+
+@error('name')
+    <span class="text-sm text-red-600">{{ $message }}</span>
+@enderror
+
+@error('email')
+    <span class="text-sm text-red-600">{{ $message }}</span>
+@enderror
+
+@error('role')
+    <span class="text-sm text-red-600">{{ $message }}</span>
+@enderror
+
+@error('password')
+    <span class="text-sm text-red-600">{{ $message }}</span>
+@enderror
+
+@error('password_confirmation')
+    <span class="text-sm text-red-600">{{ $message }}</span>
+@enderror
+
                 <div class="space-y-1">
                     <label for="name" class="block text-xs font-medium">{{ __('Name') }}</label>
                     <input

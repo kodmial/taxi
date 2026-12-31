@@ -12,6 +12,8 @@
             <form method="POST" action="{{ route('login') }}" class="mt-5 flex min-h-0 flex-1 flex-col gap-3" data-auth-form="login">
                 @csrf
 
+                @include('components.errors')
+
                 <div class="space-y-1">
                     <label for="email" class="block text-sm font-medium">{{ __('Email') }}</label>
                     <input
@@ -44,7 +46,15 @@
                     <span>{{ __('Remember me') }}</span>
                 </label>
 
-                <div class="thumb-footer space-y-3 pt-3">
+                @error('email')
+    <span class="text-sm text-red-600">{{ $message }}</span>
+@enderror
+
+@error('password')
+    <span class="text-sm text-red-600">{{ $message }}</span>
+@enderror
+
+<div class="thumb-footer space-y-3 pt-3">
                     <x-button type="submit" size="lg" class="w-full">{{ __('Log in') }}</x-button>
 
                     <p class="text-center text-sm text-taxi-muted">
