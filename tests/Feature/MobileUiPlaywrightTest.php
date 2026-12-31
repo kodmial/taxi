@@ -20,7 +20,6 @@ class MobileUiPlaywrightTest extends TestCase
     {
         parent::setUp();
 
-        $this->withoutVite();
         config()->set('services.yandex_maps.key', 'mobile-ui-map-key');
         $this->fixturesDir = sys_get_temp_dir().'/taxi-mobile-ui-'.bin2hex(random_bytes(6));
         mkdir($this->fixturesDir, 0777, true);

@@ -156,9 +156,10 @@ function rewriteHtml(html, origin, appUrl) {
 
     output = output.replace(/https?:\/\/localhost(?::\d+)?/g, origin);
 
-    // Static layout and screenshot checks do not need application scripts.
-    // Removing them avoids polling/geolocation work changing the rendered UI.
-    return output.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+    // Application scripts must execute for real interaction tests.
+    // Only strip inline event handlers that could interfere with deterministic stubs,
+    // but keep <script src="..."> tags so the real Vite bundle runs.
+    return output.replace(/<script\b[^>]*>\s*<\/script>/gi, ''); // only empty scripts
 }
 
 function startFixtureServer(fixtures, publicDir, appUrl) {
