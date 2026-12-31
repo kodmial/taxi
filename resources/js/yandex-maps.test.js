@@ -150,6 +150,10 @@ class FakeElement {
         this.attributes.set(name, String(value));
     }
 
+    removeAttribute(name) {
+        this.attributes.delete(name);
+    }
+
     getAttribute(name) {
         return this.attributes.has(name) ? this.attributes.get(name) : null;
     }
@@ -1584,6 +1588,7 @@ describe('location button coverage', () => {
         const enter = { key: 'Enter', preventDefault: vi.fn(), stopPropagation: vi.fn() };
         ctx.button.dispatch('keydown', enter);
         await vi.waitFor(() => expect(ctx.map.setCenter).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(ctx.button.disabled).toBe(false));
         expect(enter.preventDefault).toHaveBeenCalled();
 
         const space = { key: ' ', preventDefault: vi.fn(), stopPropagation: vi.fn() };
