@@ -1124,9 +1124,10 @@ export function createAddressController(form, options = {}) {
         }
 
         if (!result.ok) {
+            // Keep valid coordinates; do not zero them on geocoding failure.
+            // Clear only the text address; the normalized lat/lng from the map click
+            // remain in the field state so they are not lost.
             fields[field].address = '';
-            fields[field].lat = null;
-            fields[field].lng = null;
             showFieldError(field, result.error || GEOCODER_ERROR_MESSAGE);
             showError(result.error || GEOCODER_ERROR_MESSAGE);
 
