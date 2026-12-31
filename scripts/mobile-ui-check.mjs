@@ -159,7 +159,7 @@ function rewriteHtml(html, origin, appUrl) {
     // Application scripts must execute for real interaction tests.
     // Only strip inline event handlers that could interfere with deterministic stubs,
     // but keep <script src="..."> tags so the real Vite bundle runs.
-    return output.replace(/<script\b[^>]*>\s*<\/script>/gi, ''); // only empty scripts
+    return output.replace(/<script\b(?!.*\bsrc\b)[^>]*>\s*<\/script>/gi, ''); // only empty scripts (preserve src= tags)
 }
 
 function startFixtureServer(fixtures, publicDir, appUrl) {
