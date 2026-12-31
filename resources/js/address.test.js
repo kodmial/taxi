@@ -696,7 +696,7 @@ describe('address form controller', () => {
         geo.stopGeolocationWatch();
     });
 
-    it('shows an error and blocks submission when reverse geocoding fails', async () => {
+    it('keeps map-click pickup coordinates and shows an error when reverse geocoding fails', async () => {
         const { address, geo } = await load();
         const ymaps = createYmaps(() => Promise.reject(new Error('reverse failed')));
         const mapController = createMapController();
@@ -710,92 +710,123 @@ describe('address form controller', () => {
         mapController.click(55.5, 37.5);
         await flushPromises();
 
-        expect(controller.getResult().pickup_address).toBe('');
+        expect(controller.getResult()).toMatchObject({
+            pickup_address: '',
+            pickup_lat: 55.5,
+            pickup_lng: 37.5,
+        });
+        expect(controller.fields.pickup.source).toBe('map');
+        expect(controller.fields.pickup.manual).toBe(false);
+        expect(harness.elements.fields.pickup.lat.value).toBe('55.5');
+        expect(harness.elements.fields.pickup.lng.value).toBe('37.5');
+        expect(mapController.markers.get('address-pickup').coords).toEqual([55.5, 37.5]);
         expect(harness.elements.fields.pickup.error.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
         expect(harness.globalError.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
+        expect(harness.globalError.textContent).not.toMatch(/[A-Za-z]/);
 
         const result = await controller.submit(null);
         expect(result.ok).toBe(false);
+        expect(result.errors).toContain(address.PICKUP_EMPTY_MESSAGE);
         expect(fetch).not.toHaveBeenCalled();
+        expect(harness.elements.fields.pickup.input.value).toBe('');
 
         controller.destroy();
         geo.stopGeolocationWatch();
     });
 
-    it('shows Russian geocoder error message and blocks submission', async () => {
-        const { address } = await load();
+    it('keeps map-click destination coordinates when reverse geocoding fails', async () => {
+        const { address, geo } = await load();
         const ymaps = createYmaps(() => Promise.reject(new Error('reverse failed')));
         const mapController = createMapController();
         const fetch = vi.fn();
         const harness = createHarness({ ymaps, controllerOptions: { mapController, fetch } });
         const controller = address.createAddressForm(harness.form, harness.options);
 
-        // Click on map to trigger reverse geocoding - this should fail
-        // Form starts with empty addresses for both pickup and destination
-        mapController.click(55.5, 37.5);
+        harness.elements.fields.destination.pick.trigger('click');
+        mapController.click(55.6, 37.6);
         await flushPromises();
 
-        // After click, reverse geocoding failed, so error should be shown
-        expect(harness.elements.fields.pickup.error.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
-        expect(harness.globalError.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
-        // Address should be empty since geocoding failed
-        expect(controller.getResult().pickup_address).toBe('');
-
-        const result = await controller.submit(null);
-        expect(result.ok).toBe(false);
-        expect(fetch).not.toHaveBeenCalled();
-
-        controller.destroy();
-    });
-
-    it('shows Russian manual input error and blocks submission with empty address', async () => {
-        const { address } = await load();
-        const ymaps = createYmaps(async () => {
-            return Promise.resolve({
-                geoObjects: [],
-            });
+        expect(controller.getResult()).toMatchObject({
+            destination_address: '',
+            destination_lat: 55.6,
+            destination_lng: 37.6,
         });
-        const fetch = vi.fn();
-        const harness = createHarness({ ymaps, controllerOptions: { fetch } });
-        const controller = address.createAddressForm(harness.form, harness.options);
-
-        // Set manual input, then trigger geocoding failure
-        controller.setManualInput('pickup', 'Some address');
-        // Now trigger geocodeManualCoordinates which will fail since the geocoder returns no results
-        const geocodeResult = await controller.geocodeManualCoordinates('pickup', 'Some address');
-        expect(geocodeResult.ok).toBe(false);
-        // Field error should show the Russian geocoder message
-        expect(harness.elements.fields.pickup.error.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
+        expect(harness.elements.fields.destination.lat.value).toBe('55.6');
+        expect(harness.elements.fields.destination.lng.value).toBe('37.6');
+        expect(mapController.markers.get('address-destination').coords).toEqual([55.6, 37.6]);
+        expect(harness.elements.fields.destination.error.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
+        expect(harness.globalError.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
 
         const result = await controller.submit(null);
         expect(result.ok).toBe(false);
+        expect(result.errors).toContain(address.PICKUP_EMPTY_MESSAGE);
+        expect(result.errors).toContain(address.DESTINATION_EMPTY_MESSAGE);
         expect(fetch).not.toHaveBeenCalled();
 
         controller.destroy();
+        geo.stopGeolocationWatch();
     });
 
-    it('does not submit order with empty/invalid coordinates', async () => {
+    it('shows exact Russian pickup error and blocks submission with empty manual address', async () => {
         const { address } = await load();
         const fetch = vi.fn();
         const harness = createHarness({ controllerOptions: { fetch } });
         const controller = address.createAddressForm(harness.form, harness.options);
 
-        // Set invalid coordinates (null) and empty address
-        controller.fields.pickup.lat = null;
-        controller.fields.pickup.lng = null;
-        controller.fields.pickup.address = '';
+        controller.selectAddress('pickup', { address: 'Temporary pickup', lat: 55.5, lng: 37.5 });
+        controller.selectAddress('destination', { address: 'Destination', lat: 55.6, lng: 37.6 });
+        controller.setManualInput('pickup', '');
 
-        const result = await controller.validate();
+        expect(controller.getResult()).toMatchObject({
+            pickup_address: '',
+            pickup_lat: null,
+            pickup_lng: null,
+        });
+        expect(address.PICKUP_EMPTY_MESSAGE).toBe('Введите адрес посадки.');
+
+        const result = await controller.submit(null);
         expect(result.ok).toBe(false);
+        expect(result.errors).toEqual([address.PICKUP_EMPTY_MESSAGE]);
         expect(fetch).not.toHaveBeenCalled();
+        expect(harness.elements.fields.pickup.error.textContent).toBe(address.PICKUP_EMPTY_MESSAGE);
+        expect(harness.globalError.textContent).toBe(address.PICKUP_EMPTY_MESSAGE);
+        expect(harness.globalError.textContent).not.toMatch(/[A-Za-z]/);
+        expect(harness.elements.fields.pickup.input.value).toBe('');
+        expect(harness.form.getAttribute('data-address-valid')).toBe('false');
 
-        // Also test with completely empty coordinates
-        controller.fields.pickup.lat = undefined;
-        controller.fields.pickup.lng = undefined;
-        controller.fields.pickup.address = '';
+        controller.destroy();
+    });
 
-        const result2 = await controller.validate();
-        expect(result2.ok).toBe(false);
+    it('does not submit order when nonempty address has missing or invalid coordinates', async () => {
+        const { address } = await load();
+        const ymaps = createYmaps(() => Promise.reject(new Error('geocoder down')));
+        const fetch = vi.fn();
+        const harness = createHarness({ ymaps, controllerOptions: { fetch } });
+        const controller = address.createAddressForm(harness.form, harness.options);
+
+        controller.selectAddress('destination', { address: 'Destination', lat: 55.6, lng: 37.6 });
+        controller.setManualInput('pickup', 'Pickup without resolved coordinates');
+
+        const invalidCoordinates = [
+            [null, null],
+            [undefined, undefined],
+            [999, 37.5],
+        ];
+
+        for (const [lat, lng] of invalidCoordinates) {
+            controller.fields.pickup.lat = lat;
+            controller.fields.pickup.lng = lng;
+
+            const result = await controller.submit(null);
+
+            expect(result.ok).toBe(false);
+            expect(result.errors).toEqual([address.GEOCODER_ERROR_MESSAGE]);
+            expect(fetch).not.toHaveBeenCalled();
+            expect(harness.elements.fields.pickup.error.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
+            expect(harness.globalError.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
+            expect(harness.form.getAttribute('data-address-valid')).toBe('false');
+        }
+
         expect(fetch).not.toHaveBeenCalled();
 
         controller.destroy();
@@ -1218,6 +1249,167 @@ describe('address form DOM events and map discovery', () => {
 
         broken.destroy();
         controller.destroy();
+        geo.stopGeolocationWatch();
+    });
+});
+
+describe('address defensive branches', () => {
+    it('normalizes extra coordinate and geocoder response shapes', async () => {
+        const { address } = await load();
+
+        expect(address.normalizeAddressCoordinates('   ')).toBeNull();
+        expect(address.normalizeAddressCoordinates([])).toBeNull();
+        expect(address.normalizeAddressCoordinates({ latitude: '55.5', longitude: '37.5' })).toEqual({
+            lat: 55.5,
+            lng: 37.5,
+        });
+        expect(address.normalizeAddressCoordinates({ lat: ' ', lng: 37 })).toBeNull();
+        expect(address.isValidAddressCoordinates('bad', 37)).toBe(false);
+        expect(address.isValidAddressCoordinates(null, 37)).toBe(false);
+
+        expect(address.extractGeocodeResults({
+            geoObjects: {
+                getLength: () => 2,
+                get: (index) => (index === 0 ? null : geoObject('Second', 5, 6)),
+            },
+        })).toEqual([{ address: 'Second', lat: 5, lng: 6 }]);
+
+        expect(address.extractGeocodeResults({
+            geoObjects: { get: () => null },
+        })).toEqual([]);
+        expect(address.extractGeocodeResults({
+            geoObjects: { get: () => { throw new Error('bad collection'); } },
+        })).toEqual([]);
+        expect(address.extractGeocodeResults({
+            geoObjects: { address: 'Direct collection', coords: [7, 8] },
+        })).toEqual([{ address: 'Direct collection', lat: 7, lng: 8 }]);
+
+        expect(address.extractGeocodeResults([
+            null,
+            { name: 'No coordinates' },
+            {
+                getAddressLine: () => '',
+                properties: {
+                    get: () => { throw new Error('bad getter'); },
+                    text: 'Plain property text',
+                },
+                geometry: { getCoordinates: () => { throw new Error('bad geometry'); }, coordinates: [9, 10] },
+            },
+            {
+                properties: { get: () => null, name: 'Plain name' },
+                geometry: { coords: [11, 12] },
+            },
+            {
+                address: 'Coordinates fallback',
+                coordinates: [13, 14],
+            },
+            {
+                name: 'Direct lat/lng',
+                lat: 15,
+                lng: 16,
+            },
+        ])).toEqual([
+            { address: 'Plain property text', lat: 9, lng: 10 },
+            { address: 'Plain name', lat: 11, lng: 12 },
+            { address: 'Coordinates fallback', lat: 13, lng: 14 },
+            { address: 'Direct lat/lng', lat: 15, lng: 16 },
+        ]);
+
+        const ymaps = createYmaps(async () => geocodeCollection([geoObject('Option Address', 1, 2)]));
+        const result = await address.geocodeAddress(ymaps, 42, { results: 3 });
+        expect(result.error).toBe(address.EMPTY_ADDRESS_MESSAGE);
+        const geocoded = await address.geocodeAddress(ymaps, 'Options', {
+            results: 3,
+            geocodeOptions: { bounded: true },
+        });
+        expect(geocoded.address).toBe('Option Address');
+        expect(ymaps.geocode).toHaveBeenCalledWith('Options', { results: 3, bounded: true });
+        expect((await address.reverseGeocode(null, [1, 2])).ok).toBe(false);
+    });
+
+    it('handles submit concurrency, missing transport and sparse responses', async () => {
+        const { address, geo } = await load();
+
+        vi.stubGlobal('fetch', undefined);
+        const noFetchHarness = createHarness({ controllerOptions: { geolocation: null, fetch: null } });
+        const noFetch = address.createAddressForm(noFetchHarness.form, noFetchHarness.options);
+        noFetch.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        noFetch.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+        const noFetchResult = await noFetch.submit(null);
+        expect(noFetchResult).toMatchObject({ ok: true, submitted: false });
+        noFetch.destroy();
+
+        const noActionHarness = createHarness({
+            controllerOptions: { geolocation: null, fetch: vi.fn() },
+        });
+        noActionHarness.form.attributes.delete('data-address-endpoint');
+        noActionHarness.form.setAttribute('action', '');
+        const noAction = address.createAddressForm(noActionHarness.form, noActionHarness.options);
+        noAction.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        noAction.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+        const noActionResult = await noAction.submit(null);
+        expect(noActionResult.ok).toBe(false);
+        expect(noActionHarness.globalError.textContent).toBe(address.ORDER_SUBMIT_ERROR_MESSAGE);
+        noAction.destroy();
+
+        const validationError = vi.fn();
+        const resultCallback = vi.fn();
+        const sparseHarness = createHarness({
+            controllerOptions: {
+                geolocation: null,
+                fetch: vi.fn().mockResolvedValue({}),
+                onValidationError: validationError,
+                onResult: resultCallback,
+            },
+        });
+        const sparse = address.createAddressForm(sparseHarness.form, sparseHarness.options);
+        await sparse.submit(null);
+        expect(validationError).toHaveBeenCalledTimes(1);
+        sparse.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        sparse.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+        const sparseResult = await sparse.submit(null);
+        expect(resultCallback).toHaveBeenCalledTimes(1);
+        expect(sparseResult.ok).toBe(false);
+        expect(sparseHarness.globalError.textContent).toBe(address.ORDER_SUBMIT_ERROR_MESSAGE);
+        sparse.destroy();
+
+        const stringErrorsHarness = createHarness({
+            controllerOptions: {
+                geolocation: null,
+                fetch: vi.fn().mockResolvedValue({
+                    ok: false,
+                    status: 422,
+                    json: async () => ({ errors: { pickup_address: 'String pickup error' } }),
+                }),
+            },
+        });
+        const stringErrors = address.createAddressForm(stringErrorsHarness.form, stringErrorsHarness.options);
+        stringErrors.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        stringErrors.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+        const stringResult = await stringErrors.submit(null);
+        expect(stringResult.ok).toBe(false);
+        expect(stringErrorsHarness.globalError.textContent).toBe('String pickup error');
+        stringErrors.destroy();
+
+        let releaseFetch;
+        const pendingFetch = vi.fn(() => new Promise((resolve) => {
+            releaseFetch = () => resolve({ status: 201, ok: true, json: async () => ({ id: 1 }) });
+        }));
+        const concurrentHarness = createHarness({
+            controllerOptions: { geolocation: null, fetch: pendingFetch },
+        });
+        const concurrent = address.createAddressForm(concurrentHarness.form, concurrentHarness.options);
+        concurrent.selectAddress('pickup', { address: 'Pickup', lat: 55, lng: 37 });
+        concurrent.selectAddress('destination', { address: 'Destination', lat: 55.1, lng: 37.1 });
+        const firstSubmit = concurrent.submit(null);
+        const secondSubmit = await concurrent.submit(null);
+        expect(secondSubmit).toMatchObject({ ok: false, errors: [] });
+        releaseFetch();
+        expect((await firstSubmit).ok).toBe(true);
+        expect(pendingFetch).toHaveBeenCalledTimes(1);
+        concurrent.destroy();
+        expect(concurrent.handleGeolocationError()).toBe(false);
+
         geo.stopGeolocationWatch();
     });
 });
