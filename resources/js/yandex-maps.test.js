@@ -21,35 +21,85 @@ import {
     updateMarker,
     initLocationButton,
     requestCurrentLocation,
+    GEO_STORAGE_KEY,
+    LOCATION_MARKER_ID,
 } from './yandex-maps.js';
 
+function matchesCompoundSelector(element, selector) {
+    if (!element || typeof element.getAttribute !== 'function') {
+        return false;
+    }
+
+    const pattern = /([a-zA-Z][a-zA-Z0-9-]*)|#([a-zA-Z0-9_-]+)|\.([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]/g;
+    let cursor = 0;
+    let matched = false;
+    let match;
+
+    while ((match = pattern.exec(selector)) !== null) {
+        if (match.index !== cursor) {
+            return false;
+        }
+
+        cursor = pattern.lastIndex;
+        matched = true;
+
+        const [, tag, id, className, attribute, value] = match;
+
+        if (tag && element.tagName.toLowerCase() !== tag.toLowerCase()) {
+            return false;
+        }
+
+        if (id && element.getAttribute('id') !== id) {
+            return false;
+        }
+
+        if (
+            className &&
+            !(element.getAttribute('class') || '')
+                .split(/\s+/)
+                .filter(Boolean)
+                .includes(className)
+        ) {
+            return false;
+        }
+
+        if (attribute) {
+            if (!element.hasAttribute(attribute)) {
+                return false;
+            }
+
+            if (value !== undefined && element.getAttribute(attribute) !== value) {
+                return false;
+            }
+        }
+    }
+
+    return matched && cursor === selector.length;
+}
+
 function matchesSelector(element, selector) {
-    const match = selector
-        .trim()
-        .match(/^([a-zA-Z0-9-]*)(?:#([a-zA-Z0-9_-]+))?(?:\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\])?$/);
+    const segments = selector.trim().split(/\s+/);
 
-    if (!match) {
+    if (segments.length === 0 || segments[0] === '') {
         return false;
     }
 
-    const [, tag, id, attribute, value] = match;
-
-    if (tag && element.tagName.toLowerCase() !== tag.toLowerCase()) {
+    if (!matchesCompoundSelector(element, segments[segments.length - 1])) {
         return false;
     }
 
-    if (id && element.getAttribute('id') !== id) {
-        return false;
-    }
+    let ancestor = element.parent;
 
-    if (attribute) {
-        if (!element.hasAttribute(attribute)) {
+    for (let index = segments.length - 2; index >= 0; index -= 1) {
+        while (ancestor && !matchesCompoundSelector(ancestor, segments[index])) {
+            ancestor = ancestor.parent;
+        }
+
+        if (!ancestor) {
             return false;
         }
 
-        if (value !== undefined && element.getAttribute(attribute) !== value) {
-            return false;
-        }
+        ancestor = ancestor.parent;
     }
 
     return true;
@@ -66,6 +116,10 @@ class FakeElement {
         this.textContent = '';
         this.dataset = {};
         this.focused = false;
+    }
+
+    get parentElement() {
+        return this.parent;
     }
 
     get id() {
@@ -102,6 +156,20 @@ class FakeElement {
 
     hasAttribute(name) {
         return this.attributes.has(name);
+    }
+
+    closest(selector) {
+        let current = this;
+
+        while (current) {
+            if (matchesSelector(current, selector)) {
+                return current;
+            }
+
+            current = current.parent;
+        }
+
+        return null;
     }
 
     appendChild(child) {
@@ -1223,18 +1291,152 @@ describe('marker XSS prevention', () => {
     });
 });
 
-describe('location button coverage', () => {
-    let doc;
-    let win;
+function createLocationTestContext(options = {}) {
+    const doc = new FakeDocument();
+    globalThis.document = doc;
+    globalThis.window = {};
 
-    beforeEach(() => {
-        vi.stubEnv('VITE_YANDEX_MAPS_API_KEY', '');
-        ({ doc, win } = installBrowser());
-        if (!globalThis.navigator) {
-            vi.stubGlobal('navigator', {});
+    const screen = doc.createElement('div');
+    screen.setAttribute('class', 'map-screen');
+    const canvas = doc.createElement('section');
+    canvas.setAttribute('class', 'map-screen__canvas');
+    screen.appendChild(canvas);
+
+    const mapElement = doc.createElement('div');
+    mapElement.setAttribute('data-taxi-map', '');
+    mapElement.setAttribute('data-map-zoom', String(options.zoom ?? 15));
+    canvas.appendChild(mapElement);
+
+    let currentZoom = options.zoom ?? 15;
+    const map = {
+        geoObjects: {
+            items: [],
+            add(item) {
+                this.items.push(item);
+            },
+            remove(item) {
+                this.items = this.items.filter((entry) => entry !== item);
+            },
+        },
+        setCenter: vi.fn(),
+        getZoom: vi.fn(() => currentZoom),
+    };
+
+    class FakePlacemark {
+        constructor(coords, properties, markerOptions) {
+            const placemark = this;
+            this.coords = coords;
+            this.geometry = {
+                setCoordinates: vi.fn((next) => {
+                    placemark.coords = next;
+                }),
+            };
+            this.properties = {
+                data: { ...properties },
+                set: vi.fn((name, value) => {
+                    this.data[name] = value;
+                }),
+            };
+            this.options = {
+                data: { ...markerOptions },
+                set: vi.fn((name, value) => {
+                    this.data[name] = value;
+                }),
+            };
         }
-    });
+    }
 
+    const controller = createMapController(map, { Placemark: FakePlacemark }, mapElement);
+
+    if (options.initialized !== false) {
+        mapElement.setAttribute('data-taxi-map-initialized', 'true');
+        mapElement.__taxiMapController = controller;
+    }
+
+    if (options.mapError) {
+        const mapError = doc.createElement('div');
+        mapError.setAttribute('data-map-error', options.mapError.code);
+        mapError.textContent = options.mapError.message || '';
+        mapElement.appendChild(mapError);
+    }
+
+    const controls = doc.createElement('div');
+    controls.setAttribute('class', 'map-overlay-controls');
+    controls.setAttribute('data-map-controls', '');
+    canvas.appendChild(controls);
+
+    const button = doc.createElement('button');
+    button.setAttribute('class', 'map-location-button');
+    button.setAttribute('aria-label', 'Моё местоположение');
+    button.setAttribute('data-map-location-button', '');
+    button.disabled = false;
+    controls.appendChild(button);
+
+    let errorParagraph = null;
+    if (options.withLocationError !== false) {
+        errorParagraph = doc.createElement('p');
+        errorParagraph.setAttribute('data-location-error', '');
+        errorParagraph.setAttribute('role', 'alert');
+        errorParagraph.hidden = true;
+        screen.appendChild(errorParagraph);
+    }
+
+    doc.body.appendChild(screen);
+
+    return {
+        doc,
+        screen,
+        canvas,
+        mapElement,
+        controls,
+        button,
+        controller,
+        map,
+        errorParagraph,
+        setZoom(value) {
+            currentZoom = value;
+            map.zoom = value;
+        },
+    };
+}
+
+function stubGeolocationSuccess(sequence = []) {
+    const positions =
+        sequence.length > 0
+            ? sequence
+            : [{ latitude: 55.751244, longitude: 37.618423, accuracy: 10 }];
+    let index = 0;
+    const calls = [];
+    const geolocation = {
+        getCurrentPosition: vi.fn((success, error, requestOptions) => {
+            calls.push({ success, error, options: requestOptions });
+            const next = positions[Math.min(index, positions.length - 1)];
+            index += 1;
+            success({ coords: next });
+        }),
+    };
+    vi.stubGlobal('navigator', { geolocation });
+
+    return { geolocation, calls };
+}
+
+function installGeoStorage() {
+    const store = new Map();
+    const storage = {
+        getItem: vi.fn((key) => (store.has(key) ? store.get(key) : null)),
+        setItem: vi.fn((key, value) => {
+            store.set(key, String(value));
+        }),
+        removeItem: vi.fn((key) => {
+            store.delete(key);
+        }),
+    };
+    vi.stubGlobal('sessionStorage', storage);
+
+    return { storage, store };
+}
+
+describe('location button coverage', () => {
     afterEach(() => {
         vi.unstubAllEnvs();
         vi.unstubAllGlobals();
@@ -1242,79 +1444,343 @@ describe('location button coverage', () => {
         delete globalThis.window;
     });
 
-    it('initLocationButton is callable', () => {
-        expect(typeof initLocationButton).toBe('function');
+    it('exports shared geo cache and location marker constants', () => {
+        expect(GEO_STORAGE_KEY).toBe('taxi.geo.last');
+        expect(LOCATION_MARKER_ID).toBe('user-location');
     });
 
-    it('requestCurrentLocation is callable', () => {
-        expect(typeof requestCurrentLocation).toBe('function');
-    });
-
-    it('requestCurrentLocation with null button', async () => {
+    it('returns quietly when called without a button', async () => {
         await expect(requestCurrentLocation(null)).resolves.toBeUndefined();
     });
 
-    it('requestCurrentLocation mocked geolocation success', async () => {
-        globalThis.navigator.geolocation = {
-            getCurrentPosition: (success, _error, _options) => {
-                success({
-                    coords: {
-                        latitude: 55.751244,
-                        longitude: 37.618423,
-                    },
-                });
-            },
-        };
+    it('requests a fresh position with maximumAge 0 and recenters using current zoom', async () => {
+        const ctx = createLocationTestContext({ zoom: 16 });
+        ctx.errorParagraph.hidden = false;
+        ctx.errorParagraph.textContent = 'Предыдущая ошибка';
+        installGeoStorage();
+        const { calls } = stubGeolocationSuccess();
 
-        const mapController = { centerMap: vi.fn() };
-        const button = {
-            disabled: false,
-            setAttribute: vi.fn(),
-            removeAttribute: vi.fn(),
-            __currentLocationInFlight: false,
-            closest: () => ({ querySelector: () => null }),
-            __taxiMapController: mapController,
-        };
+        await requestCurrentLocation(ctx.button);
 
-        await requestCurrentLocation(button);
-        // Function executed without throwing - coverage gain
+        expect(calls).toHaveLength(1);
+        expect(calls[0].options).toEqual({
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 20000,
+        });
+        expect(ctx.map.setCenter).toHaveBeenCalledWith([55.751244, 37.618423], 16);
+        expect(ctx.errorParagraph.hidden).toBe(true);
+        expect(ctx.errorParagraph.textContent).toBe('');
+        expect(ctx.button.disabled).toBe(false);
+        expect(ctx.button.getAttribute('aria-busy')).toBeNull();
     });
 
-    it('requestCurrentLocation mocked geolocation error denied', async () => {
-        globalThis.navigator.geolocation = {
-            getCurrentPosition: (_success, error) => {
-                error({ code: 1, message: 'Permission denied' });
-            },
-        };
+    it('updates the shared user-location marker and caches the fresh position', async () => {
+        const ctx = createLocationTestContext({ zoom: 15 });
+        const { storage, store } = installGeoStorage();
+        stubGeolocationSuccess([
+            { latitude: 55.751244, longitude: 37.618423, accuracy: 12 },
+            { latitude: 55.76, longitude: 37.63, accuracy: 8 },
+        ]);
 
-        const button = {
-            disabled: false,
-            setAttribute: vi.fn(),
-            removeAttribute: vi.fn(),
-            __currentLocationInFlight: false,
-            closest: () => ({ querySelector: () => null }),
-        };
+        expect(ctx.controller.hasMarker(LOCATION_MARKER_ID)).toBe(false);
 
-        await requestCurrentLocation(button);
-        // Function executed without throwing - coverage gain
+        await requestCurrentLocation(ctx.button);
+
+        const marker = ctx.controller.getMarker(LOCATION_MARKER_ID);
+        expect(marker).not.toBeNull();
+        expect(marker.coords).toEqual([55.751244, 37.618423]);
+        expect(marker.placemark.properties.data.hintContent).toBe('Вы здесь');
+        expect(marker.placemark.options.data.preset).toBe('islands#blueCircleDotIcon');
+        expect(ctx.map.geoObjects.items).toHaveLength(1);
+        expect(storage.setItem).toHaveBeenCalledWith(GEO_STORAGE_KEY, expect.any(String));
+
+        const cached = JSON.parse(store.get(GEO_STORAGE_KEY));
+        expect(cached.latitude).toBe(55.751244);
+        expect(cached.longitude).toBe(37.618423);
+        expect(cached.accuracy).toBe(12);
+        expect(cached.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+
+        ctx.setZoom(18);
+        await requestCurrentLocation(ctx.button);
+
+        expect(ctx.controller.hasMarker(LOCATION_MARKER_ID)).toBe(true);
+        expect(ctx.map.geoObjects.items).toHaveLength(1);
+        expect(ctx.controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.76, 37.63]);
+        expect(ctx.map.setCenter).toHaveBeenNthCalledWith(1, [55.751244, 37.618423], 15);
+        expect(ctx.map.setCenter).toHaveBeenNthCalledWith(2, [55.76, 37.63], 18);
     });
 
-    it('requestCurrentLocation mocked geolocation error timeout', async () => {
-        globalThis.navigator.geolocation = {
-            getCurrentPosition: (_success, error) => {
-                error({ code: 3, message: 'Timeout' });
+    it('stores null accuracy when geolocation does not provide one', async () => {
+        const ctx = createLocationTestContext();
+        const { store } = installGeoStorage();
+        stubGeolocationSuccess([{ latitude: 10, longitude: 20 }]);
+
+        await requestCurrentLocation(ctx.button);
+
+        expect(JSON.parse(store.get(GEO_STORAGE_KEY)).accuracy).toBeNull();
+    });
+
+    it('shows loading state, ignores duplicate clicks and re-enables button after success', async () => {
+        const ctx = createLocationTestContext();
+        installGeoStorage();
+        let pendingSuccess = null;
+        const geolocation = {
+            getCurrentPosition: vi.fn((success) => {
+                pendingSuccess = success;
+            }),
+        };
+        vi.stubGlobal('navigator', { geolocation });
+
+        const request = requestCurrentLocation(ctx.button);
+
+        expect(ctx.button.disabled).toBe(true);
+        expect(ctx.button.getAttribute('aria-busy')).toBe('true');
+
+        await requestCurrentLocation(ctx.button);
+        expect(geolocation.getCurrentPosition).toHaveBeenCalledTimes(1);
+
+        pendingSuccess({ coords: { latitude: 10, longitude: 20, accuracy: 5 } });
+        await request;
+
+        expect(ctx.map.setCenter).toHaveBeenCalledWith([10, 20], 15);
+        expect(ctx.button.disabled).toBe(false);
+        expect(ctx.button.getAttribute('aria-busy')).toBeNull();
+    });
+
+    it('wires click handler idempotently through initLocationButton', async () => {
+        const ctx = createLocationTestContext();
+        installGeoStorage();
+        const { geolocation } = stubGeolocationSuccess();
+
+        initLocationButton();
+        initLocationButton();
+
+        const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+        ctx.button.dispatch('click', event);
+
+        await vi.waitFor(() => expect(ctx.map.setCenter).toHaveBeenCalledTimes(1));
+
+        expect(event.preventDefault).toHaveBeenCalled();
+        expect(event.stopPropagation).toHaveBeenCalled();
+        expect(geolocation.getCurrentPosition).toHaveBeenCalledTimes(1);
+        expect(ctx.map.setCenter).toHaveBeenCalledWith([55.751244, 37.618423], 15);
+    });
+
+    it('wires Enter and Space keys but ignores other keys', async () => {
+        const ctx = createLocationTestContext();
+        installGeoStorage();
+        const { geolocation } = stubGeolocationSuccess();
+
+        initLocationButton();
+
+        ctx.button.dispatch('keydown', {
+            key: 'Tab',
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+        });
+        expect(geolocation.getCurrentPosition).not.toHaveBeenCalled();
+
+        const enter = { key: 'Enter', preventDefault: vi.fn(), stopPropagation: vi.fn() };
+        ctx.button.dispatch('keydown', enter);
+        await vi.waitFor(() => expect(ctx.map.setCenter).toHaveBeenCalledTimes(1));
+        expect(enter.preventDefault).toHaveBeenCalled();
+
+        const space = { key: ' ', preventDefault: vi.fn(), stopPropagation: vi.fn() };
+        ctx.button.dispatch('keydown', space);
+        await vi.waitFor(() => expect(ctx.map.setCenter).toHaveBeenCalledTimes(2));
+        expect(space.preventDefault).toHaveBeenCalled();
+    });
+
+    it.each([
+        [
+            1,
+            'Доступ к геолокации запрещен. Включите доступ к определению местоположения, чтобы показать вашу позицию.',
+        ],
+        [
+            2,
+            'Не удалось определить местоположение. Проверьте подключение к интернету и попробуйте снова.',
+        ],
+        [3, 'Время ожидания геолокации истекло. Попробуйте снова.'],
+        [99, 'Не удалось определить ваше текущее местоположение.'],
+    ])('shows Russian error for geolocation code %i and re-enables the button', async (code, message) => {
+        const ctx = createLocationTestContext();
+        vi.stubGlobal('navigator', {
+            geolocation: {
+                getCurrentPosition: vi.fn((_success, error) => error({ code })),
             },
-        };
+        });
 
-        const button = {
-            disabled: false,
-            setAttribute: vi.fn(),
-            removeAttribute: vi.fn(),
-            __currentLocationInFlight: false,
-            closest: () => ({ querySelector: () => null }),
-        };
+        await requestCurrentLocation(ctx.button);
 
-        await requestCurrentLocation(button);
-        // Function executed without throwing - coverage gain
+        expect(ctx.errorParagraph.hidden).toBe(false);
+        expect(ctx.errorParagraph.textContent).toBe(message);
+        expect(ctx.button.disabled).toBe(false);
+        expect(ctx.button.getAttribute('aria-busy')).toBeNull();
+    });
+
+    it('creates [data-location-error] inside the canvas when missing and map-screen has no body', async () => {
+        const ctx = createLocationTestContext({ withLocationError: false });
+        expect(ctx.screen.body).toBeUndefined();
+        vi.stubGlobal('navigator', {
+            geolocation: {
+                getCurrentPosition: vi.fn((_success, error) => error({ code: 2 })),
+            },
+        });
+
+        await requestCurrentLocation(ctx.button);
+
+        const created = ctx.screen.querySelector('[data-location-error]');
+        expect(created).not.toBeNull();
+        expect(created.tagName).toBe('P');
+        expect(created.getAttribute('role')).toBe('alert');
+        expect(created.textContent).toBe(
+            'Не удалось определить местоположение. Проверьте подключение к интернету и попробуйте снова.',
+        );
+        expect(ctx.canvas.children).toContain(created);
+    });
+
+    it('shows default Russian error when geolocation is unavailable', async () => {
+        const ctx = createLocationTestContext();
+        vi.stubGlobal('navigator', {});
+
+        await requestCurrentLocation(ctx.button);
+
+        expect(ctx.errorParagraph.hidden).toBe(false);
+        expect(ctx.errorParagraph.textContent).toBe(
+            'Не удалось определить ваше текущее местоположение.',
+        );
+    });
+
+    it('rejects invalid coordinates without recentering the map', async () => {
+        const ctx = createLocationTestContext();
+        installGeoStorage();
+        vi.stubGlobal('navigator', {
+            geolocation: {
+                getCurrentPosition: vi.fn((success) =>
+                    success({ coords: { latitude: Number.NaN, longitude: 37 } }),
+                ),
+            },
+        });
+
+        await requestCurrentLocation(ctx.button);
+
+        expect(ctx.map.setCenter).not.toHaveBeenCalled();
+        expect(ctx.errorParagraph.textContent).toBe(
+            'Не удалось определить ваше текущее местоположение.',
+        );
+        expect(ctx.button.disabled).toBe(false);
+    });
+
+    it('still recenters when sessionStorage throws', async () => {
+        const ctx = createLocationTestContext();
+        vi.stubGlobal('sessionStorage', {
+            setItem: vi.fn(() => {
+                throw new Error('QuotaExceededError');
+            }),
+        });
+        stubGeolocationSuccess();
+
+        await requestCurrentLocation(ctx.button);
+
+        expect(ctx.map.setCenter).toHaveBeenCalledWith([55.751244, 37.618423], 15);
+    });
+
+    it('recenters without zoom when controller does not expose map zoom', async () => {
+        const ctx = createLocationTestContext();
+        const centerMapSpy = vi.fn();
+        ctx.mapElement.__taxiMapController = {
+            hasMarker: () => false,
+            addMarker: vi.fn(),
+            centerMap: centerMapSpy,
+        };
+        stubGeolocationSuccess();
+
+        await requestCurrentLocation(ctx.button);
+
+        expect(centerMapSpy).toHaveBeenCalledWith([55.751244, 37.618423], undefined);
+    });
+
+    it.each([
+        ['load', MAP_LOAD_ERROR_MESSAGE],
+        ['initialization', MAP_INITIALIZATION_ERROR_MESSAGE],
+        ['configuration', MAP_CONFIGURATION_ERROR_MESSAGE],
+    ])('classifies uninitialized map error %s without requesting geolocation', async (code, message) => {
+        const ctx = createLocationTestContext({
+            initialized: false,
+            mapError: { code, message },
+        });
+        const geolocation = { getCurrentPosition: vi.fn() };
+        vi.stubGlobal('navigator', { geolocation });
+
+        await requestCurrentLocation(ctx.button);
+
+        const shown = ctx.screen.querySelector(`[data-location-map-error="${code}"]`);
+        expect(shown).not.toBeNull();
+        expect(shown.getAttribute('data-map-error')).toBe(code);
+        expect(shown.textContent).toBe(message);
+        expect(geolocation.getCurrentPosition).not.toHaveBeenCalled();
+        expect(ctx.button.disabled).toBe(false);
+    });
+
+    it('classifies an uninitialized map without visible error as initialization error', async () => {
+        const ctx = createLocationTestContext({ initialized: false });
+        const geolocation = { getCurrentPosition: vi.fn() };
+        vi.stubGlobal('navigator', { geolocation });
+
+        await requestCurrentLocation(ctx.button);
+        await requestCurrentLocation(ctx.button);
+
+        const shown = ctx.screen.querySelectorAll('[data-location-map-error="initialization"]');
+        expect(shown).toHaveLength(1);
+        expect(shown[0].textContent).toBe(MAP_INITIALIZATION_ERROR_MESSAGE);
+        expect(geolocation.getCurrentPosition).not.toHaveBeenCalled();
+    });
+
+    it('shows configuration error when there is no map element at all', async () => {
+        const ctx = createLocationTestContext();
+        ctx.canvas.removeChild(ctx.mapElement);
+        const geolocation = { getCurrentPosition: vi.fn() };
+        vi.stubGlobal('navigator', { geolocation });
+
+        await requestCurrentLocation(ctx.button);
+
+        const shown = ctx.screen.querySelector('[data-location-map-error="configuration"]');
+        expect(shown).not.toBeNull();
+        expect(shown.textContent).toBe(
+            'Карта не настроена. Проверьте настройки Yandex Maps API ключа.',
+        );
+        expect(geolocation.getCurrentPosition).not.toHaveBeenCalled();
+    });
+
+    it('shows visible configuration error text from the map container', async () => {
+        const ctx = createLocationTestContext();
+        const mapError = ctx.doc.createElement('div');
+        mapError.setAttribute('data-map-error', 'configuration');
+        mapError.textContent = 'Нет ключа Yandex Maps';
+        ctx.mapElement.appendChild(mapError);
+        const geolocation = { getCurrentPosition: vi.fn() };
+        vi.stubGlobal('navigator', { geolocation });
+
+        await requestCurrentLocation(ctx.button);
+
+        const shown = ctx.screen.querySelector('[data-location-map-error="configuration"]');
+        expect(shown).not.toBeNull();
+        expect(shown.textContent).toBe('Нет ключа Yandex Maps');
+        expect(geolocation.getCurrentPosition).not.toHaveBeenCalled();
+    });
+
+    it('shows initialization error when initialized map has no usable controller', async () => {
+        const ctx = createLocationTestContext();
+        ctx.mapElement.__taxiMapController = null;
+        const geolocation = { getCurrentPosition: vi.fn() };
+        vi.stubGlobal('navigator', { geolocation });
+
+        await requestCurrentLocation(ctx.button);
+
+        const shown = ctx.screen.querySelector('[data-location-map-error="initialization"]');
+        expect(shown).not.toBeNull();
+        expect(shown.textContent).toBe(MAP_INITIALIZATION_ERROR_MESSAGE);
+        expect(geolocation.getCurrentPosition).not.toHaveBeenCalled();
     });
 });

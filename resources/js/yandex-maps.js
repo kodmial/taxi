@@ -8,6 +8,11 @@ export const MAP_INITIALIZATION_ERROR_MESSAGE = 'Не удалось иници�
 const DEFAULT_CENTER = [55.751244, 37.618423];
 const DEFAULT_ZOOM = 14;
 
+export const GEO_STORAGE_KEY = 'taxi.geo.last';
+export const LOCATION_MARKER_ID = 'user-location';
+export const GEOLOCATION_YOUR_LOCATION_MESSAGE = 'Вы здесь';
+export const LOCATION_MARKER_PRESET = 'islands#blueCircleDotIcon';
+
 let markerSequence = 0;
 
 function isObject(value) {
@@ -1056,35 +1061,212 @@ export function centerMap(controller, center, zoom) {
     return controller.centerMap(center, zoom);
 }
 
+const MAP_NOT_CONFIGURED_MESSAGE =
+    'Карта не настроена. Проверьте настройки Yandex Maps API ключа.';
+
+function getLocationMapScreen(button) {
+    if (typeof button?.closest !== 'function') {
+        return null;
+    }
+
+    return button.closest('.map-screen');
+}
+
+function getLocationMapCanvas(button) {
+    const mapScreen = getLocationMapScreen(button);
+    const controls = typeof button?.closest === 'function' ? button.closest('[data-map-controls]') : null;
+    const controlsParent = controls?.parentElement ?? null;
+
+    if (controlsParent && typeof controlsParent.appendChild === 'function') {
+        return controlsParent;
+    }
+
+    const canvas = mapScreen?.querySelector?.('.map-screen__canvas') ?? null;
+
+    if (canvas && typeof canvas.appendChild === 'function') {
+        return canvas;
+    }
+
+    return controlsParent ?? canvas ?? mapScreen;
+}
+
+function appendMapFeedback(button, element) {
+    const fallbackBody = typeof document !== 'undefined' && document !== null ? document.body : null;
+    const targets = [getLocationMapCanvas(button), getLocationMapScreen(button), fallbackBody];
+
+    for (const target of targets) {
+        if (target && typeof target.appendChild === 'function') {
+            target.appendChild(element);
+
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function findMapErrorElement(button, mapElement) {
+    const insideMap = mapElement?.querySelector?.('[data-map-error]') ?? null;
+
+    if (insideMap) {
+        return insideMap;
+    }
+
+    const roots = [getLocationMapCanvas(button), getLocationMapScreen(button)];
+
+    for (const root of roots) {
+        const errors = root?.querySelectorAll?.('[data-map-error]') ?? [];
+
+        for (const error of errors) {
+            if (error?.hasAttribute?.('data-location-map-error')) {
+                continue;
+            }
+
+            return error;
+        }
+    }
+
+    return null;
+}
+
+function resolveMapLookupError(button, mapElement) {
+    const mapScreen = getLocationMapScreen(button);
+    const existingError = findMapErrorElement(button, mapElement);
+    const code = existingError?.getAttribute?.('data-map-error') || '';
+    const existingMessage = existingError?.textContent?.trim?.() || '';
+
+    if (code) {
+        const fallback =
+            code === 'configuration'
+                ? MAP_CONFIGURATION_ERROR_MESSAGE
+                : code === 'initialization'
+                  ? MAP_INITIALIZATION_ERROR_MESSAGE
+                  : MAP_LOAD_ERROR_MESSAGE;
+
+        return { code, message: existingMessage || fallback };
+    }
+
+    const anyMapElement =
+        mapElement ||
+        getLocationMapCanvas(button)?.querySelector?.('[data-taxi-map]') ||
+        mapScreen?.querySelector?.('[data-taxi-map]') ||
+        null;
+
+    if (anyMapElement) {
+        return { code: 'initialization', message: MAP_INITIALIZATION_ERROR_MESSAGE };
+    }
+
+    return { code: 'configuration', message: existingMessage || MAP_NOT_CONFIGURED_MESSAGE };
+}
+
+function currentMapZoom(controller) {
+    const map = typeof controller?.getMap === 'function' ? controller.getMap() : controller?.map;
+    const rawZoom = typeof map?.getZoom === 'function' ? map.getZoom() : map?.zoom;
+    const zoom = toFiniteNumber(rawZoom);
+
+    return zoom === null ? undefined : zoom;
+}
+
+function applyLocationMarker(controller, coords) {
+    if (!controller) {
+        return;
+    }
+
+    try {
+        const exists =
+            typeof controller.hasMarker === 'function'
+                ? controller.hasMarker(LOCATION_MARKER_ID)
+                : Boolean(controller.getMarker?.(LOCATION_MARKER_ID));
+
+        if (exists && typeof controller.updateMarker === 'function') {
+            controller.updateMarker(LOCATION_MARKER_ID, { coords });
+
+            return;
+        }
+
+        if (typeof controller.addMarker === 'function') {
+            controller.addMarker(LOCATION_MARKER_ID, {
+                coords,
+                properties: { hintContent: GEOLOCATION_YOUR_LOCATION_MESSAGE },
+                options: { preset: LOCATION_MARKER_PRESET },
+            });
+
+            return;
+        }
+
+        controller.updateMarker?.(LOCATION_MARKER_ID, { coords });
+    } catch {
+        // Marker update must not prevent recentering the map.
+    }
+}
+
+function persistGeoPosition(position) {
+    try {
+        const storage =
+            typeof globalThis.sessionStorage !== 'undefined' ? globalThis.sessionStorage : null;
+
+        storage?.setItem?.(GEO_STORAGE_KEY, JSON.stringify(position));
+    } catch {
+        // Storage may be unavailable (private mode, quota, security errors).
+    }
+}
+
+function clearLocationError(mapScreen) {
+    const errorElement = mapScreen?.querySelector?.('[data-location-error]');
+
+    if (errorElement) {
+        errorElement.hidden = true;
+        errorElement.textContent = '';
+    }
+}
+
+function geolocationErrorMessage(code) {
+    if (code === 1) {
+        return 'Доступ к геолокации запрещен. Включите доступ к определению местоположения, чтобы показать вашу позицию.';
+    }
+
+    if (code === 2) {
+        return 'Не удалось определить местоположение. Проверьте подключение к интернету и попробуйте снова.';
+    }
+
+    if (code === 3) {
+        return 'Время ожидания геолокации истекло. Попробуйте снова.';
+    }
+
+    return 'Не удалось определить ваше текущее местоположение.';
+}
+
 /**
  * Initialize location button click handlers on all map pages.
  * Attaches requestCurrentLocation to each .map-location-button element.
  * Safe to call multiple times (idempotent).
  */
 export function initLocationButton() {
-    const buttons = document.querySelectorAll('.map-location-button');
+    const doc = typeof document !== 'undefined' && document !== null ? document : null;
+
+    if (!doc || typeof doc.querySelectorAll !== 'function') {
+        return;
+    }
+
+    const buttons = doc.querySelectorAll('.map-location-button');
 
     buttons.forEach((button) => {
-        // Skip if already initialized
         if (button.__locationButtonInitialized) {
             return;
         }
 
-        const handleKeyDown = async (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                event.stopPropagation();
-                await requestCurrentLocation(button);
-            }
+        const run = async (event) => {
+            event?.preventDefault?.();
+            event?.stopPropagation?.();
+            await requestCurrentLocation(button);
         };
 
-        button.addEventListener('click', async (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            await requestCurrentLocation(button);
+        button.addEventListener('click', run);
+        button.addEventListener('keydown', async (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                await run(event);
+            }
         });
-
-        button.addEventListener('keydown', handleKeyDown);
 
         button.__locationButtonInitialized = true;
     });
@@ -1105,115 +1287,115 @@ export async function requestCurrentLocation(button) {
 
     button.__currentLocationInFlight = true;
 
-    // Show loading state
     const originalDisabled = button.disabled;
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');
 
     try {
-        const mapElement = button.closest('[data-map-controls]')
-            ?.parentElement
-            ?.querySelector('[data-taxi-map][data-taxi-map-initialized="true"]');
+        const mapScreen = getLocationMapScreen(button);
+        const canvas = getLocationMapCanvas(button);
+        const mapElement =
+            canvas?.querySelector?.('[data-taxi-map][data-taxi-map-initialized="true"]') ?? null;
+        const existingError = findMapErrorElement(button, mapElement);
 
-        if (!mapElement) {
-            // Map not initialized - show configuration error context
-            const mapScreen = button.closest('.map-screen');
-            if (mapScreen) {
-                showMapErrorNearButton(button, 'configuration',
-                    'Карта не настроена. Проверьте настройки Yandex Maps API ключа.');
-            }
+        if (!mapElement || existingError) {
+            const lookupError = resolveMapLookupError(button, mapElement);
+            showMapErrorNearButton(button, lookupError.code, lookupError.message);
+
             return;
         }
 
         const controller = mapElement.__taxiMapController;
 
         if (!controller || typeof controller.centerMap !== 'function') {
+            showMapErrorNearButton(button, 'initialization', MAP_INITIALIZATION_ERROR_MESSAGE);
+
             return;
         }
 
-        // Check if map has a configuration error visible
-        const configError = mapElement.closest('.map-screen')
-            ?.querySelector('[data-map-error="configuration"]');
-
-        if (configError) {
-            // Map has configuration error - show hint and don't attempt recenter
-            const errorMessage = configError.textContent ||
-                'API ключ Yandex Maps не настроен. Установите YANDEX_MAPS_API_KEY в .env.';
-            showMapErrorNearButton(button, 'configuration', errorMessage);
-            return;
-        }
-
-        // Request fresh geolocation position
         const position = await new Promise((resolve, reject) => {
-            if (!navigator.geolocation) {
+            const geolocation =
+                typeof navigator !== 'undefined' && navigator ? navigator.geolocation : null;
+
+            if (!geolocation || typeof geolocation.getCurrentPosition !== 'function') {
                 reject(new Error('Geolocation not supported'));
+
                 return;
             }
 
-            navigator.geolocation.getCurrentPosition(
-                (pos) => resolve([pos.coords.latitude, pos.coords.longitude]),
-                (err) => reject(err),
+            geolocation.getCurrentPosition(
+                (positionResult) => {
+                    const coords = positionResult?.coords ?? {};
+                    const latitude = toFiniteNumber(coords.latitude);
+                    const longitude = toFiniteNumber(coords.longitude);
+
+                    if (
+                        latitude === null ||
+                        longitude === null ||
+                        Math.abs(latitude) > 90 ||
+                        Math.abs(longitude) > 180
+                    ) {
+                        reject(new Error('Invalid geolocation position'));
+
+                        return;
+                    }
+
+                    resolve({
+                        latitude,
+                        longitude,
+                        accuracy: toFiniteNumber(coords.accuracy),
+                    });
+                },
+                (error) => reject(error),
                 {
                     enableHighAccuracy: true,
-                    maximumAge: 30000,
+                    maximumAge: 0,
                     timeout: 20000,
                 },
             );
         });
 
-        // Center the map on the fresh position
-        controller.centerMap(position);
+        const coords = [position.latitude, position.longitude];
 
-        // Clear any previous error
-        const errorElement = mapElement.closest('.map-screen')
-            ?.querySelector('[data-location-error]');
+        applyLocationMarker(controller, coords);
+        persistGeoPosition({
+            latitude: position.latitude,
+            longitude: position.longitude,
+            accuracy: position.accuracy,
+            updatedAt: new Date().toISOString(),
+        });
 
-        if (errorElement) {
-            errorElement.hidden = true;
-            errorElement.textContent = '';
-        }
+        const zoom = currentMapZoom(controller);
+        controller.centerMap(coords, zoom);
+
+        clearLocationError(mapScreen);
     } catch (error) {
-        // Handle geolocation errors
-        const errorCode = error.code;
-        let errorMessage;
+        const errorMessage = geolocationErrorMessage(error?.code);
+        const mapScreen = getLocationMapScreen(button);
 
-        if (errorCode === 1) {
-            errorMessage =
-                'Доступ к геолокации запрещен. Включите доступ к определению местоположения, чтобы показать вашу позицию.';
-        } else if (errorCode === 2) {
-            errorMessage = 'Не удалось определить местоположение. Проверьте подключение к интернету и попробуйте снова.';
-        } else if (errorCode === 3) {
-            errorMessage = 'Время ожидания геолокации истекло. Попробуйте снова.';
-        } else {
-            errorMessage = 'Не удалось определить ваше текущее местоположение.';
-        }
-
-        // Show Russian error message near the map
-        const mapScreen = button.closest('.map-screen');
         if (mapScreen) {
             let locErrorElement = mapScreen.querySelector('[data-location-error]');
 
             if (!locErrorElement) {
-                locErrorElement = document.createElement('p');
-                locErrorElement.setAttribute('role', 'alert');
-                locErrorElement.setAttribute('data-location-error', '');
-                locErrorElement.className =
-                    'rounded-card border border-taxi-danger/30 bg-red-50 px-4 py-3 text-sm text-red-900';
-                locErrorElement.hidden = false;
+                const doc = button.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
 
-                const errorSection = mapScreen.querySelector('.map-screen__canvas');
-                if (errorSection && typeof errorSection.appendChild === 'function') {
-                    errorSection.appendChild(locErrorElement);
-                } else if (mapScreen.body && typeof mapScreen.body.appendChild === 'function') {
-                    mapScreen.body.appendChild(locErrorElement);
+                if (doc && typeof doc.createElement === 'function') {
+                    locErrorElement = doc.createElement('p');
+                    locErrorElement.setAttribute('role', 'alert');
+                    locErrorElement.setAttribute('data-location-error', '');
+                    locErrorElement.className =
+                        'rounded-card border border-taxi-danger/30 bg-red-50 px-4 py-3 text-sm text-red-900';
+                    locErrorElement.hidden = false;
+                    appendMapFeedback(button, locErrorElement);
                 }
             }
 
-            locErrorElement.textContent = errorMessage;
-            locErrorElement.hidden = false;
+            if (locErrorElement) {
+                locErrorElement.textContent = errorMessage;
+                locErrorElement.hidden = false;
+            }
         }
     } finally {
-        // Re-enable button
         button.disabled = originalDisabled;
         button.removeAttribute('aria-busy');
         button.__currentLocationInFlight = false;
@@ -1229,27 +1411,28 @@ export async function requestCurrentLocation(button) {
  * @param {string} message - Human-readable error message
  */
 function showMapErrorNearButton(button, code, message) {
-    const mapScreen = button.closest('.map-screen');
+    const mapScreen = getLocationMapScreen(button);
+
     if (!mapScreen) {
         return;
     }
 
-    // Check if there's already an error element for this code
-    let locErrorElement = mapScreen.querySelector(`[data-map-error="${code}"]`);
+    let locErrorElement = mapScreen.querySelector(`[data-location-map-error="${code}"]`);
 
     if (!locErrorElement) {
-        locErrorElement = document.createElement('div');
+        const doc = button.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
+
+        if (!doc || typeof doc.createElement !== 'function') {
+            return;
+        }
+
+        locErrorElement = doc.createElement('div');
         locErrorElement.setAttribute('role', 'alert');
         locErrorElement.setAttribute('data-map-error', code);
+        locErrorElement.setAttribute('data-location-map-error', code);
         locErrorElement.className =
             'rounded-card border border-taxi-danger/30 bg-red-50 px-4 py-3 text-sm text-red-900 w-full max-w-xs mt-2';
-
-        const errorSection = mapScreen.querySelector('.map-screen__canvas');
-        if (errorSection && typeof errorSection.appendChild === 'function') {
-            errorSection.appendChild(locErrorElement);
-        } else {
-            mapScreen.body.appendChild(locErrorElement);
-        }
+        appendMapFeedback(button, locErrorElement);
     }
 
     locErrorElement.textContent = message;
