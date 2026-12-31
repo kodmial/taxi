@@ -277,6 +277,16 @@
         opacity: 0.55;
     }
 
+    .map-feedback {
+        position: absolute;
+        top: calc(4.5rem + env(safe-area-inset-top, 0px));
+        left: 1rem;
+        right: calc(4.5rem + env(safe-area-inset-right, 0px));
+        z-index: 35;
+        max-width: 24rem;
+        pointer-events: auto;
+    }
+
     .map-status-chip {
         pointer-events: auto;
         display: inline-flex;
