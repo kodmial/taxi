@@ -1230,10 +1230,14 @@ describe('location button coverage', () => {
     beforeEach(() => {
         vi.stubEnv('VITE_YANDEX_MAPS_API_KEY', '');
         ({ doc, win } = installBrowser());
+        if (!globalThis.navigator) {
+            vi.stubGlobal('navigator', {});
+        }
     });
 
     afterEach(() => {
         vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
         delete globalThis.document;
         delete globalThis.window;
     });
