@@ -29,10 +29,32 @@ DNS_WAIT_ATTEMPTS="${TUNNEL_DNS_WAIT_ATTEMPTS:-120}"
 CHECK_BASE_OVERRIDE="${TUNNEL_CHECK_BASE_URL:-}"
 
 mkdir -p "$STATE_DIR" "$LOG_DIR" "$(dirname "$URL_FILE")"
-: > "$LOG_FILE"
 
 log() {
   printf '[tunnel-supervisor] %s\n' "$*" >&2
+}
+
+emit_url_notice() {
+  local url="$1"
+  printf '::notice title=Test hosting URL::%s\n' "$url"
+}
+
+SLEEP_PID=""
+
+interruptible_sleep() {
+  sleep "$1" &
+  SLEEP_PID=$!
+  log "Sleeping ${1}s before next tunnel health poll"
+  wait "$SLEEP_PID" 2>/dev/null || true
+  SLEEP_PID=""
+}
+
+stop_interruptible_sleep() {
+  if [ -n "$SLEEP_PID" ]; then
+    kill "$SLEEP_PID" 2>/dev/null || true
+    wait "$SLEEP_PID" 2>/dev/null || true
+    SLEEP_PID=""
+  fi
 }
 
 summary() {
@@ -156,11 +178,11 @@ dns_resolves() {
 
 start_cloudflared() {
   stop_provider
-  : > "$LOG_FILE"
   if [ "${TUNNEL_DISABLE_CLOUDFLARE:-0}" = "1" ]; then
     return 1
   fi
   prepare_cloudflared || return 1
+  : > "$LOG_FILE"
   "$CLOUDFLARED_BIN" tunnel --url "http://127.0.0.1:${APP_PORT}" --no-autoupdate \
     >> "$LOG_FILE" 2>&1 &
   echo $! > "$PID_FILE"
@@ -228,12 +250,12 @@ prepare_tunnelmole() {
 
 start_tunnelmole() {
   stop_provider
-  : > "$LOG_FILE"
   if ! prepare_tunnelmole; then
     log "Tunnelmole is not available"
     summary "- Tunnelmole is not available"
     return 1
   fi
+  : > "$LOG_FILE"
   "$TUNNELMOLE_BIN" "$TUNNELMOLE_PORT" >> "$LOG_FILE" 2>&1 &
   echo $! > "$PID_FILE"
   local url="" i
@@ -282,8 +304,9 @@ publish_url() {
   summary "- Public URL: $url"
   if [ "$changed" = "true" ]; then
     summary "- Public URL updated after tunnel restart ($provider): $url"
-    summary "- Live summary reflects the new URL immediately; the tunnel-url artifact is overwritten by the final workflow upload when the job ends."
+    summary "- Live step log notice reflects the new URL immediately; the job summary is rendered when the hold step finishes and the tunnel-url artifact is overwritten by the final workflow upload when the job ends."
   fi
+  emit_url_notice "$url"
   echo "Public URL: $url"
 }
 
@@ -394,6 +417,7 @@ cmd_start() {
     stop_provider
     return 1
   fi
+  emit_url_notice "$url"
 }
 
 cmd_health() {
@@ -405,6 +429,7 @@ cmd_health() {
 cleanup_on_exit() {
   local rc=$?
   trap - EXIT TERM INT
+  stop_interruptible_sleep
   log "Cleaning up tunnel and Laravel processes"
   cleanup_resources
   exit "$rc"
@@ -426,6 +451,7 @@ cmd_hold() {
   trap cleanup_on_exit EXIT
   trap 'on_hold_signal TERM' TERM
   trap 'on_hold_signal INT' INT
+  log "Test hosting hold active (duration ${DURATION_SECONDS}s, poll ${POLL_INTERVAL}s)"
   while [ "$(date +%s)" -lt "$end" ]; do
     if [ -f "$LARAVEL_PID_FILE" ] && ! pid_alive "$(cat "$LARAVEL_PID_FILE" 2>/dev/null || true)"; then
       log "Laravel server exited unexpectedly; stopping test hosting"
@@ -454,7 +480,7 @@ cmd_hold() {
         return 1
       fi
     fi
-    sleep "$POLL_INTERVAL"
+    interruptible_sleep "$POLL_INTERVAL"
   done
   log "Test hosting duration elapsed; cleaning up"
 }

@@ -181,7 +181,11 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertLessThan($stopPos, $finalPos, 'Final artifact upload must run before cleanup removes .test-hosting');
 
         $this->assertStringContainsString('Upload final tunnel URL artifact', $readme);
-        $this->assertStringContainsString('job summary for the current URL', $readme);
+        $this->assertStringContainsString('live hold step log notice', $readme);
+        $this->assertStringContainsString('::notice title=Test hosting URL::<url>', $readme);
+        $this->assertStringContainsString('emits an immediate live GitHub Actions notice', $readme);
+        $this->assertStringNotContainsString('job summary for the current URL', $readme);
+        $this->assertStringNotContainsString('appends the new URL to the job summary immediately', $workflow);
     }
 
     public function test_workflow_builds_and_starts_app_with_cdn_assets_and_tunnel_fallback(): void
@@ -474,7 +478,10 @@ SH);
         $this->assertStringContainsString('Laravel server exited unexpectedly', $script);
         $this->assertStringContainsString('Public tunnel exited unexpectedly', $script);
         $this->assertStringContainsString('Cloudflare quick tunnel unavailable; falling back to Tunnelmole', $script);
-        $this->assertStringContainsString('sleep "$POLL_INTERVAL"', $script);
+        $this->assertStringContainsString('interruptible_sleep "$POLL_INTERVAL"', $script);
+        $this->assertStringContainsString('sleep "$1" &', $script);
+        $this->assertStringContainsString('wait "$SLEEP_PID"', $script);
+        $this->assertStringContainsString('stop_interruptible_sleep', $script);
         $this->assertStringContainsString('bash scripts/test-hosting-tunnel.sh start', $workflow);
         $this->assertStringContainsString('bash scripts/test-hosting-tunnel.sh hold', $workflow);
         $this->assertStringContainsString('bash scripts/test-hosting-tunnel.sh stop', $workflow);
@@ -538,6 +545,26 @@ SH);
         $this->assertStringContainsString('name: tunnel-url', $workflow);
         $this->assertStringContainsString('path: .test-hosting/tunnel-url.txt', $workflow);
         $this->assertStringContainsString('if-no-files-found: error', $workflow);
+    }
+
+    public function test_workflow_emits_live_url_notice_and_truncates_log_only_on_provider_start(): void
+    {
+        $script = $this->read('scripts/test-hosting-tunnel.sh');
+        $workflow = $this->read('.github/workflows/test-hosting.yml');
+        $testScript = $this->read('scripts/test-hosting-tunnel.test.sh');
+        $readme = $this->read('README.md');
+
+        $this->assertStringContainsString('::notice title=Test hosting URL::%s\n', $script);
+        $this->assertSame(2, substr_count($script, 'emit_url_notice "$url"'));
+        $this->assertSame(2, substr_count($script, ': > "$LOG_FILE"'));
+        $this->assertStringNotContainsString("mkdir -p \"\$STATE_DIR\" \"\$LOG_DIR\" \"\$(dirname \"\$URL_FILE\")\"\n: > \"\$LOG_FILE\"", $script);
+        $this->assertStringNotContainsString('Live summary reflects the new URL immediately', $script);
+        $this->assertStringContainsString('Test hosting hold active', $script);
+        $this->assertStringContainsString('Test hosting hold active', $testScript);
+        $this->assertStringContainsString('live URL notice on start and tunnel switch', $testScript);
+        $this->assertStringContainsString('tunnel log preserved outside provider start', $testScript);
+        $this->assertStringContainsString('live hold step log', $workflow);
+        $this->assertStringContainsString('::notice', $readme);
     }
 
     public function test_workflow_always_cleans_up_tunnel_php_and_ephemeral_sqlite(): void

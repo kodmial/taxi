@@ -21,6 +21,15 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 assert_contains() { grep -Fq -- "$2" "$1" || fail "$1 does not contain: $2"; }
 assert_not_contains() { if grep -Fq -- "$2" "$1"; then fail "$1 unexpectedly contains: $2"; fi; }
 assert_eq() { [ "$1" = "$2" ] || fail "expected [$2], got [$1]"; }
+is_running() {
+  local pid="$1" state
+  kill -0 "$pid" 2>/dev/null || return 1
+  state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d '[:space:]' || true)"
+  case "$state" in
+    ""|Z*) return 1 ;;
+  esac
+  return 0
+}
 
 REAL_CURL="$(command -v curl)"
 export REAL_CURL
@@ -443,6 +452,7 @@ assert_eq "$(cat "$CASE/.test-hosting/tunnel-url.txt")" "https://mock-cf-stable.
 old_pid="$(cat "$CASE/state/tunnel.pid")"
 MOCK_CF_SAME_URL=1 "$SUPERVISOR" restart >"$CASE/restart.out" 2>"$CASE/restart.err"
 assert_contains "$CASE/restart.err" "Tunnel recovered with the same URL: https://mock-cf-stable.trycloudflare.com"
+assert_contains "$CASE/restart.out" "::notice title=Test hosting URL::https://mock-cf-stable.trycloudflare.com"
 assert_contains "$CASE/summary.md" "- Public URL: https://mock-cf-stable.trycloudflare.com"
 assert_not_contains "$CASE/summary.md" "Public URL updated after tunnel restart"
 assert_eq "$(cat "$CASE/.test-hosting/tunnel-url.txt")" "https://mock-cf-stable.trycloudflare.com"
@@ -459,24 +469,56 @@ sleep 0.05
 if kill -0 "$stubborn_pid" 2>/dev/null; then fail "stubborn tunnel $stubborn_pid survived SIGKILL escalation"; fi
 [ ! -f "$CASE/state/tunnel.pid" ] || fail "stop did not remove tunnel pid file"
 
-echo "== case 22: hold trap cleans up tunnel and Laravel on TERM =="
+echo "== case 22: hold trap cleans up tunnel and Laravel on TERM and interrupts long sleep =="
 run_case hold_trap
-MOCK_CF_STABLE=1 "$SUPERVISOR" start
+MOCK_CF_STABLE=1 "$SUPERVISOR" start >"$CASE/start.out" 2>"$CASE/start.err"
 tunnel_pid="$(cat "$CASE/state/tunnel.pid")"
 sleep 60 &
 laravel_pid=$!
 echo "$laravel_pid" > "$CASE/laravel.pid"
-MOCK_CF_STABLE=1 DURATION_SECONDS=60 LARAVEL_PID_FILE="$CASE/laravel.pid" \
+MOCK_CF_STABLE=1 DURATION_SECONDS=60 TUNNEL_POLL_INTERVAL=30 LARAVEL_PID_FILE="$CASE/laravel.pid" \
   "$SUPERVISOR" hold >"$CASE/hold.out" 2>"$CASE/hold.err" &
 hold_pid=$!
-for _ in $(seq 1 50); do
-  if grep -Fq "Test hosting" "$CASE/hold.err" 2>/dev/null || kill -0 "$hold_pid" 2>/dev/null; then break; fi
+sentinel_seen=false
+for _ in $(seq 1 250); do
+  if grep -Fq "Test hosting hold active" "$CASE/hold.err" 2>/dev/null; then
+    sentinel_seen=true
+    break
+  fi
+  if ! is_running "$hold_pid"; then
+    fail "hold exited before emitting startup sentinel"
+  fi
   sleep 0.02
 done
-sleep 0.1
+[ "$sentinel_seen" = "true" ] || fail "hold did not emit startup sentinel"
+sleep_seen=false
+for _ in $(seq 1 250); do
+  if grep -Fq "Sleeping 30s before next tunnel health poll" "$CASE/hold.err" 2>/dev/null; then
+    sleep_seen=true
+    break
+  fi
+  if ! is_running "$hold_pid"; then
+    fail "hold exited before entering the long poll sleep"
+  fi
+  sleep 0.02
+done
+[ "$sleep_seen" = "true" ] || fail "hold did not enter the long poll sleep"
 kill -TERM "$hold_pid"
+exited=false
+for _ in $(seq 1 100); do
+  if ! is_running "$hold_pid"; then
+    exited=true
+    break
+  fi
+  sleep 0.05
+done
+if [ "$exited" != "true" ]; then
+  kill -KILL "$hold_pid" 2>/dev/null || true
+  fail "hold did not exit promptly after SIGTERM during long sleep"
+fi
 if wait "$hold_pid"; then hold_status=0; else hold_status=$?; fi
 assert_eq "$hold_status" "143"
+assert_contains "$CASE/hold.err" "Test hosting hold active"
 assert_contains "$CASE/hold.err" "Received SIGTERM; stopping test hosting"
 sleep 0.1
 if kill -0 "$tunnel_pid" 2>/dev/null; then fail "hold TERM trap left tunnel $tunnel_pid running"; fi
@@ -491,7 +533,11 @@ assert_contains "$WORKFLOW" "if: always()"
 assert_contains "$WORKFLOW" "name: tunnel-url"
 assert_contains "$WORKFLOW" "path: .test-hosting/tunnel-url.txt"
 assert_contains "$README" "Upload final tunnel URL artifact"
-assert_contains "$README" "job summary for the current URL"
+assert_contains "$README" "live hold step log notice"
+assert_contains "$README" "::notice title=Test hosting URL::<url>"
+assert_not_contains "$README" "job summary for the current URL"
+assert_contains "$WORKFLOW" "live hold step log"
+assert_not_contains "$WORKFLOW" "appends the new URL to the job summary immediately"
 hold_line="$(grep -n 'name: Keep test hosting alive for requested duration' "$WORKFLOW" | head -n 1 | cut -d: -f1)"
 final_line="$(grep -n 'name: Upload final tunnel URL artifact' "$WORKFLOW" | head -n 1 | cut -d: -f1)"
 stop_line="$(grep -n 'name: Stop tunnel and remove ephemeral database' "$WORKFLOW" | head -n 1 | cut -d: -f1)"
@@ -504,5 +550,38 @@ tunnel_step_line="$(grep -n 'name: Start tunnel with Cloudflare quick tunnel and
 if command -v ruby >/dev/null 2>&1; then
   ruby -ryaml -e 'YAML.load_file(ARGV[0])' "$WORKFLOW" || fail "workflow YAML does not parse"
 fi
+
+echo "== case 24: live URL notice on start and tunnel switch =="
+run_case live_notice
+MOCK_CF_STABLE=1 "$SUPERVISOR" start >"$CASE/start.out" 2>"$CASE/start.err"
+assert_contains "$CASE/start.out" "::notice title=Test hosting URL::https://mock-cf-1.trycloudflare.com"
+kill "$(cat "$CASE/state/tunnel.pid")" 2>/dev/null || true
+sleep 0.1
+MOCK_CF_FAIL_AFTER=1 DURATION_SECONDS=2 TUNNEL_POLL_INTERVAL=0.1 \
+  "$SUPERVISOR" hold >"$CASE/hold.out" 2>"$CASE/hold.err"
+assert_contains "$CASE/hold.out" "::notice title=Test hosting URL::https://mock-tm-1.tunnelmole.net"
+assert_contains "$CASE/summary.md" "Public URL updated after tunnel restart (tunnelmole): https://mock-tm-1.tunnelmole.net"
+assert_contains "$CASE/summary.md" "Live step log notice reflects the new URL immediately"
+assert_not_contains "$CASE/summary.md" "Live summary reflects the new URL immediately"
+"$SUPERVISOR" stop
+
+echo "== case 25: tunnel log preserved outside provider start and truncated on provider start =="
+run_case log_lifecycle
+printf 'sentinel-health\n' > "$CASE/logs/tunnel.log"
+if "$SUPERVISOR" health >"$CASE/health.out" 2>"$CASE/health.err"; then :; fi
+assert_contains "$CASE/logs/tunnel.log" "sentinel-health"
+"$SUPERVISOR" stop
+assert_contains "$CASE/logs/tunnel.log" "sentinel-health"
+MOCK_CF_STABLE=1 DURATION_SECONDS=0 "$SUPERVISOR" hold >"$CASE/hold.out" 2>"$CASE/hold.err"
+assert_contains "$CASE/logs/tunnel.log" "sentinel-health"
+MOCK_CF_STABLE=1 "$SUPERVISOR" start >"$CASE/start.out" 2>"$CASE/start.err"
+assert_not_contains "$CASE/logs/tunnel.log" "sentinel-health"
+assert_contains "$CASE/logs/tunnel.log" "mock-cf-1.trycloudflare.com"
+"$SUPERVISOR" stop
+printf 'sentinel-tunnelmole\n' > "$CASE/logs/tunnel.log"
+TUNNEL_DISABLE_CLOUDFLARE=1 "$SUPERVISOR" start >"$CASE/tm-start.out" 2>"$CASE/tm-start.err"
+assert_not_contains "$CASE/logs/tunnel.log" "sentinel-tunnelmole"
+assert_contains "$CASE/logs/tunnel.log" "mock-tm-1.tunnelmole.net"
+"$SUPERVISOR" stop
 
 echo "ALL TUNNEL SUPERVISOR TESTS PASSED"

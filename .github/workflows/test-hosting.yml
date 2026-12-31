@@ -15,13 +15,15 @@ on:
         required: false
         default: '4'
         type: string
-    # The live URL is available during the run from the tunnel step output, job
-    # summary, and tunnel-url artifact. After an automatic tunnel restart the
-    # supervisor updates the live URL file and appends the new URL to the job
-    # summary immediately, while the artifact is overwritten by the always-final
-    # upload step when the hosting job ends. This output is finalized only when
-    # the hosting job finishes, so a live smoke workflow must read the summary
-    # or artifact, or receive the URL as an input, while this run is still active.
+    # The URL published at start is available during the run from the tunnel
+    # step output, job summary, and tunnel-url artifact. The supervisor also emits an immediate
+    # ::notice workflow command in the step log on start and on every tunnel
+    # restart. A new URL after a restart is visible immediately in the live hold
+    # step log, while the job summary is rendered when the hold step ends and the
+    # tunnel-url artifact is overwritten by the always-final upload step when
+    # the job ends. This output is finalized only when the hosting job finishes,
+    # so a live smoke workflow must read the live step log, summary or artifact,
+    # or receive the URL as an input, while this run is still active.
     outputs:
       base_url:
         description: Public HTTPS URL of the temporary test host
@@ -337,9 +339,11 @@ jobs:
           LARAVEL_PID_FILE: ${{ runner.temp }}/laravel.pid
         run: bash scripts/test-hosting-tunnel.sh hold
 
-      # GitHub Actions can only upload artifacts from workflow steps, so a URL
-      # switch during the single long hold step is reflected immediately in the
-      # job summary and overwritten into tunnel-url here when the job ends.
+      # A URL switch during the single long hold step is announced immediately
+      # in the live hold step log via an ::notice workflow command. GitHub
+      # Actions renders the job summary when the hold step ends, and this
+      # always-final step overwrites the tunnel-url artifact with the latest
+      # URL after hold ends.
       - name: Upload final tunnel URL artifact
         if: always()
         uses: actions/upload-artifact@v4
