@@ -157,6 +157,8 @@ class TestHostingWorkflowTest extends TestCase
     public function test_workflow_builds_and_starts_app_with_cdn_assets_and_tunnel_fallback(): void
     {
         $workflow = $this->read('.github/workflows/test-hosting.yml');
+        $script = $this->read('scripts/test-hosting-tunnel.sh');
+        $source = $workflow."\n".$script;
 
         $this->assertStringContainsString('composer install --prefer-dist --no-interaction --no-progress', $workflow);
         $this->assertStringContainsString('npm ci', $workflow);
@@ -174,25 +176,25 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertStringContainsString('php artisan serve --host=127.0.0.1 --port=8000', $workflow);
         $this->assertStringContainsString('CLOUDFLARED_VERSION: "2026.12.2"', $workflow);
         $this->assertStringContainsString('CLOUDFLARED_SHA256: "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2"', $workflow);
-        $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64', $workflow);
-        $this->assertStringNotContainsString('releases/latest', $workflow);
-        $this->assertStringContainsString('--proto =https --tlsv1.2', $workflow);
-        $this->assertStringContainsString('echo "${CLOUDFLARED_SHA256}  $RUNNER_TEMP/cloudflared" | sha256sum -c -', $workflow);
-        $this->assertStringContainsString('"$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate', $workflow);
-        $this->assertStringContainsString('https://[a-z0-9-]+\.trycloudflare\.com', $workflow);
-        $this->assertStringContainsString("grep -Ev '^https://api\\.trycloudflare\\.com$'", $workflow);
-        $this->assertStringNotContainsString('https://api.trycloudflare.com', $workflow);
-        $this->assertStringContainsString('Timed out waiting for Cloudflare tunnel to publish a public URL', $workflow);
-        $this->assertStringContainsString('Cloudflare tunnel exited before publishing a public URL', $workflow);
-        $this->assertStringContainsString('cloudflare-dns.com/dns-query?name=${host}&type=A', $workflow);
-        $this->assertStringNotContainsString('pinggy', strtolower($workflow));
-        $this->assertStringContainsString('npm install -g tunnelmole', $workflow);
-        $this->assertStringContainsString('tunnelmole 8000', $workflow);
-        $this->assertStringContainsString('https://[a-zA-Z0-9.-]+\.tunnelmole\.net', $workflow);
-        $this->assertStringContainsString('Tunnelmole tunnel exited before publishing a public URL', $workflow);
-        $this->assertStringContainsString('falling back to Tunnelmole', $workflow);
-        $this->assertStringContainsString('echo "APP_URL=$url" >> "$GITHUB_ENV"', $workflow);
-        $this->assertStringNotContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $workflow);
+        $this->assertStringContainsString('https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64', $source);
+        $this->assertStringNotContainsString('releases/latest', $source);
+        $this->assertStringContainsString('--proto =https --tlsv1.2', $source);
+        $this->assertStringContainsString('echo "${CLOUDFLARED_SHA256}  $CLOUDFLARED_BIN" | sha256sum -c -', $script);
+        $this->assertStringContainsString('"$CLOUDFLARED_BIN" tunnel --url "http://127.0.0.1:${APP_PORT}" --no-autoupdate', $script);
+        $this->assertStringContainsString('https://[a-z0-9-]+\.trycloudflare\.com', $script);
+        $this->assertStringContainsString("grep -Ev '^https://api\\.trycloudflare\\.com$'", $script);
+        $this->assertStringNotContainsString('https://api.trycloudflare.com', $source);
+        $this->assertStringContainsString('Timed out waiting for Cloudflare tunnel to publish a public URL', $script);
+        $this->assertStringContainsString('Cloudflare tunnel exited before publishing a public URL', $script);
+        $this->assertStringContainsString('cloudflare-dns.com/dns-query?name=${host}&type=A', $script);
+        $this->assertStringNotContainsString('pinggy', strtolower($source));
+        $this->assertStringContainsString('npm install -g tunnelmole', $script);
+        $this->assertStringContainsString('tunnelmole', $script);
+        $this->assertStringContainsString('https://[a-zA-Z0-9.-]+\.tunnelmole\.net', $script);
+        $this->assertStringContainsString('Tunnelmole tunnel exited before publishing a public URL', $script);
+        $this->assertStringContainsString('falling back to Tunnelmole', $script);
+        $this->assertStringContainsString('echo "APP_URL=$url" >> "$GITHUB_ENV"', $script);
+        $this->assertStringNotContainsString('echo "ASSET_URL=$url" >> "$GITHUB_ENV"', $source);
     }
 
     public function test_workflow_pins_and_verifies_cloudflared_before_execution_and_excludes_api_host(): void
@@ -203,21 +205,18 @@ class TestHostingWorkflowTest extends TestCase
         $this->assertSame('2026.12.2', $hostEnv['CLOUDFLARED_VERSION']);
         $this->assertSame('758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2', $hostEnv['CLOUDFLARED_SHA256']);
 
-        $tunnel = $this->workflowSteps(
-            $this->read('.github/workflows/test-hosting.yml'),
-            'host'
-        )['Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback'];
+        $tunnel = $this->read('scripts/test-hosting-tunnel.sh');
 
         $curlPos = strpos($tunnel, 'curl -fsSL --proto =https --tlsv1.2');
         $verifyPos = strpos($tunnel, 'sha256sum -c -');
-        $chmodPos = strpos($tunnel, 'chmod +x "$RUNNER_TEMP/cloudflared"');
+        $chmodPos = strpos($tunnel, 'chmod +x "$CLOUDFLARED_BIN"');
 
         $this->assertNotFalse($curlPos);
         $this->assertNotFalse($verifyPos);
         $this->assertNotFalse($chmodPos);
         $this->assertStringContainsString('releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64', $tunnel);
         $this->assertStringNotContainsString('releases/latest', $tunnel);
-        $this->assertStringContainsString('rm -f "$RUNNER_TEMP/cloudflared"', $tunnel);
+        $this->assertStringContainsString('rm -f "$CLOUDFLARED_BIN"', $tunnel);
         $this->assertLessThan($verifyPos, $curlPos, 'cloudflared must be downloaded before checksum verification');
         $this->assertLessThan($chmodPos, $verifyPos, 'cloudflared checksum must be verified before chmod +x');
 
@@ -435,15 +434,18 @@ SH);
         $this->assertStringContainsString('root_status', $workflow);
         $this->assertStringContainsString('root_has_shell', $workflow);
         $this->assertStringContainsString('grep -Eq \'data-role=|id="main-content"|app-shell\'', $workflow);
-        $this->assertStringContainsString('Public health check failed with HTTP $status', $workflow);
+        $script = $this->read('scripts/test-hosting-tunnel.sh');
         $this->assertStringContainsString('DURATION_SECONDS', $workflow);
-        $this->assertStringContainsString('healthy=false', $workflow);
-        $this->assertStringContainsString('for _ in $(seq 1 12); do', $workflow);
-        $this->assertStringContainsString('sleep 15', $workflow);
-        $this->assertStringContainsString('sleep 60', $workflow);
-        $this->assertStringContainsString('Laravel server exited unexpectedly', $workflow);
-        $this->assertStringContainsString('Public tunnel exited unexpectedly', $workflow);
-        $this->assertStringContainsString('Cloudflare quick tunnel unavailable; falling back to Tunnelmole', $workflow);
+        $this->assertStringContainsString('health_ok', $script);
+        $this->assertStringContainsString('root_ok', $script);
+        $this->assertStringContainsString('restart_tunnel', $script);
+        $this->assertStringContainsString('Public health check failed with HTTP error', $script);
+        $this->assertStringContainsString('Laravel server exited unexpectedly', $script);
+        $this->assertStringContainsString('Public tunnel exited unexpectedly', $script);
+        $this->assertStringContainsString('Cloudflare quick tunnel unavailable; falling back to Tunnelmole', $script);
+        $this->assertStringContainsString('sleep "$POLL_INTERVAL"', $script);
+        $this->assertStringContainsString('bash scripts/test-hosting-tunnel.sh start', $workflow);
+        $this->assertStringContainsString('bash scripts/test-hosting-tunnel.sh hold', $workflow);
     }
 
     public function test_workflow_publishes_url_summary_and_artifact(): void
@@ -452,7 +454,9 @@ SH);
 
         $this->assertStringContainsString('$GITHUB_STEP_SUMMARY', $workflow);
         $this->assertStringContainsString('echo "Public URL: $BASE_URL"', $workflow);
-        $this->assertStringContainsString('echo "Tunnel URL: $url"', $workflow);
+        $this->assertStringContainsString('Tunnel URL: $url', $this->read('scripts/test-hosting-tunnel.sh'));
+        $this->assertStringContainsString('overwrite: true', $workflow);
+        $this->assertStringContainsString('Public URL updated after tunnel restart', $this->read('scripts/test-hosting-tunnel.sh'));
         $this->assertStringContainsString('> .test-hosting/tunnel-url.txt', $workflow);
         $this->assertStringContainsString('uses: actions/upload-artifact@v4', $workflow);
         $this->assertStringContainsString('name: tunnel-url', $workflow);
@@ -467,8 +471,8 @@ SH);
         $this->assertStringContainsString('- name: Stop tunnel and remove ephemeral database', $workflow);
         $this->assertStringContainsString('if: always()', $workflow);
         $this->assertStringContainsString('kill "$pid"', $workflow);
-        $this->assertStringContainsString('trap cleanup EXIT', $workflow);
-        $this->assertStringContainsString("trap 'cleanup; exit 1' TERM INT", $workflow);
+        $this->assertStringContainsString('stop_provider', $this->read('scripts/test-hosting-tunnel.sh'));
+        $this->assertStringContainsString('bash scripts/test-hosting-tunnel.sh stop', $workflow);
         $this->assertStringContainsString("pkill -f 'cloudflared tunnel --url http://127.0.0.1:8000'", $workflow);
         $this->assertStringContainsString("pkill -f 'tunnelmole 8000'", $workflow);
         $this->assertStringContainsString("pkill -f 'php -S 127.0.0.1:8000'", $workflow);
@@ -492,6 +496,18 @@ SH);
         $this->assertStringContainsString("config('app.trusted_proxies')", $provider);
         $this->assertStringContainsString("explode(',', \$trustedProxies)", $provider);
         $this->assertStringContainsString('TrustProxies::at($trustedProxies)', $provider);
+    }
+
+    public function test_tunnel_supervisor_script_tests_pass_offline(): void
+    {
+        $script = $this->read('scripts/test-hosting-tunnel.test.sh');
+        $this->assertStringContainsString('ALL TUNNEL SUPERVISOR TESTS PASSED', $script);
+
+        $process = new Process(['bash', 'scripts/test-hosting-tunnel.test.sh'], $this->root);
+        $process->setTimeout(120);
+        $process->mustRun();
+
+        $this->assertStringContainsString('ALL TUNNEL SUPERVISOR TESTS PASSED', $process->getOutput());
     }
 
     public function test_readme_documents_manual_run_url_locations_and_limitations(): void

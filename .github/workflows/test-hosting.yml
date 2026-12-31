@@ -236,115 +236,7 @@ jobs:
       - name: Start tunnel with Cloudflare quick tunnel and Tunnelmole fallback
         id: tunnel
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p storage/logs
-          : > storage/logs/tunnel.log
-          url=""
-          provider=""
-
-          stop_tunnel() {
-            if [ -f "$RUNNER_TEMP/tunnel.pid" ]; then
-              pid=$(cat "$RUNNER_TEMP/tunnel.pid" 2>/dev/null || true)
-              if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-                kill "$pid" 2>/dev/null || true
-              fi
-              rm -f "$RUNNER_TEMP/tunnel.pid"
-            fi
-          }
-
-          if curl -fsSL --proto =https --tlsv1.2 \
-            --connect-timeout 10 --max-time 120 --retry 3 --retry-delay 2 \
-            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64" \
-            -o "$RUNNER_TEMP/cloudflared" \
-            && echo "${CLOUDFLARED_SHA256}  $RUNNER_TEMP/cloudflared" | sha256sum -c -; then
-            chmod +x "$RUNNER_TEMP/cloudflared"
-          else
-            rm -f "$RUNNER_TEMP/cloudflared"
-            echo "Unable to download or verify cloudflared; using Tunnelmole fallback" >&2
-          fi
-
-          if [ -x "$RUNNER_TEMP/cloudflared" ]; then
-            : > storage/logs/tunnel.log
-            "$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8000 --no-autoupdate \
-              > storage/logs/tunnel.log 2>&1 &
-            echo $! > "$RUNNER_TEMP/tunnel.pid"
-            candidate=""
-            for _ in $(seq 1 30); do
-              if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-                echo "Cloudflare tunnel exited before publishing a public URL" >&2
-                break
-              fi
-              candidate=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' storage/logs/tunnel.log \
-                | grep -Ev '^https://api\.trycloudflare\.com$' | head -n 1 || true)
-              if [ -n "$candidate" ]; then
-                break
-              fi
-              sleep 2
-            done
-            if [ -n "$candidate" ]; then
-              host="${candidate#https://}"
-              echo "Waiting for Cloudflare quick tunnel DNS to resolve: $candidate"
-              for _ in $(seq 1 120); do
-                if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-                  echo "Cloudflare tunnel exited while waiting for DNS" >&2
-                  break
-                fi
-                dns=$(curl -fsS --max-time 10 -H 'accept: application/dns-json' \
-                  "https://cloudflare-dns.com/dns-query?name=${host}&type=A" || true)
-                if echo "$dns" | grep -Eq '"Status"[[:space:]]*:[[:space:]]*0'; then
-                  url="$candidate"
-                  provider="cloudflare"
-                  break
-                fi
-                sleep 3
-              done
-              if [ -z "$url" ]; then
-                echo "Cloudflare quick tunnel DNS did not resolve in time: $candidate" >&2
-              fi
-            else
-              echo "Timed out waiting for Cloudflare tunnel to publish a public URL" >&2
-            fi
-            if [ -z "$url" ]; then
-              stop_tunnel
-            fi
-          fi
-
-          if [ -z "$url" ]; then
-            echo "Cloudflare quick tunnel unavailable; falling back to Tunnelmole" >&2
-            : > storage/logs/tunnel.log
-            if ! npm install -g tunnelmole > storage/logs/tunnelmole-install.log 2>&1; then
-              echo "Unable to install Tunnelmole" >&2
-              cat storage/logs/tunnelmole-install.log >&2 || true
-              exit 1
-            fi
-            tunnelmole 8000 > storage/logs/tunnel.log 2>&1 &
-            echo $! > "$RUNNER_TEMP/tunnel.pid"
-            for _ in $(seq 1 60); do
-              if ! kill -0 "$(cat "$RUNNER_TEMP/tunnel.pid")" 2>/dev/null; then
-                echo "Tunnelmole tunnel exited before publishing a public URL" >&2
-                cat storage/logs/tunnel.log >&2 || true
-                exit 1
-              fi
-              url=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.tunnelmole\.net' storage/logs/tunnel.log \
-                | head -n 1 || true)
-              if [ -n "$url" ]; then
-                break
-              fi
-              sleep 2
-            done
-            if [ -z "$url" ]; then
-              echo "Timed out waiting for Tunnelmole tunnel to publish a public URL" >&2
-              cat storage/logs/tunnel.log >&2 || true
-              exit 1
-            fi
-            provider="tunnelmole"
-          fi
-
-          echo "base_url=$url" >> "$GITHUB_OUTPUT"
-          echo "APP_URL=$url" >> "$GITHUB_ENV"
-          echo "Tunnel provider: $provider"
-          echo "Tunnel URL: $url"
+        run: bash scripts/test-hosting-tunnel.sh start
 
       - name: Start Laravel application
         shell: bash
@@ -438,49 +330,25 @@ jobs:
       - name: Keep test hosting alive for requested duration
         shell: bash
         env:
-          BASE_URL: ${{ steps.tunnel.outputs.base_url }}
           DURATION_SECONDS: ${{ steps.duration.outputs.seconds }}
-        run: |
-          set -euo pipefail
-          end=$(( $(date +%s) + DURATION_SECONDS ))
-          server_pid=$(cat "$RUNNER_TEMP/laravel.pid")
-          tunnel_pid=$(cat "$RUNNER_TEMP/tunnel.pid")
-          cleanup() {
-            kill "$server_pid" "$tunnel_pid" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-          trap 'cleanup; exit 1' TERM INT
-          while [ "$(date +%s)" -lt "$end" ]; do
-            if ! kill -0 "$server_pid" 2>/dev/null; then
-              echo "Laravel server exited unexpectedly; stopping test hosting" >&2
-              exit 1
-            fi
-            if ! kill -0 "$tunnel_pid" 2>/dev/null; then
-              echo "Public tunnel exited unexpectedly; stopping test hosting" >&2
-              exit 1
-            fi
-            healthy=false
-            for _ in $(seq 1 12); do
-              status=$(curl -sS -A "$MOBILE_USER_AGENT" -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$BASE_URL/health" || true)
-              if [ "$status" = "200" ]; then
-                healthy=true
-                break
-              fi
-              sleep 15
-            done
-            if [ "$healthy" != "true" ]; then
-              echo "Public health check failed with HTTP $status; stopping test hosting" >&2
-              exit 1
-            fi
-            sleep 60
-          done
-          echo "Test hosting duration elapsed; cleaning up"
+          LARAVEL_PID_FILE: ${{ runner.temp }}/laravel.pid
+        run: bash scripts/test-hosting-tunnel.sh hold
+
+      - name: Upload final tunnel URL artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tunnel-url
+          path: .test-hosting/tunnel-url.txt
+          overwrite: true
+          if-no-files-found: ignore
 
       - name: Stop tunnel and remove ephemeral database
         if: always()
         shell: bash
         run: |
           set -u
+          bash scripts/test-hosting-tunnel.sh stop 2>/dev/null || true
           for name in tunnel laravel; do
             pidfile="$RUNNER_TEMP/$name.pid"
             if [ -f "$pidfile" ]; then
