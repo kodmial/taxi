@@ -20,7 +20,7 @@ return [
 
     'array' => 'Поле должно быть массивом',
 
-    'beginning_of' => 'Дата должна быть beginning_of :date',
+    'beginning_of' => 'Дата должна начинаться с :date',
 
     'between' => 'Поле должно быть между :min и :max',
 
@@ -120,9 +120,9 @@ return [
 
     'plainpassword' => 'Пароли должны совпадать',
 
-    'present' => 'Поле должно быть present',
+    'present' => 'Поле должно быть передано',
 
-    'present_or_except' => 'Поле должно быть present или excepted',
+    'present_or_except' => 'Поле должно быть передано или исключено',
 
     'regex' => 'Поле не соответствует регулярному выражению',
 
@@ -160,15 +160,11 @@ return [
 
     'valid' => 'Укажите корректное значение',
 
-    'Car model' => 'Модель automobile',
+    'Car model' => 'Модель автомобиля',
 
-    'car_color' => 'Цвет automobile',
+    'car_color' => 'Цвет автомобиля',
 
-    'car_number' => 'Номер automobile',
-
-    'car_color' => 'Цвет automobile',
-
-    'car_number' => 'Номер automobile',
+    'car_number' => 'Номер автомобиля',
 
     'uuid' => 'Поле должно быть корректным UUID',
 

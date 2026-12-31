@@ -319,7 +319,7 @@ describe('driver profile submission', () => {
             car_number: 'A123BC',
         });
         expect(form.fields._method.value).toBe('PUT');
-        expect(form.feedback.textContent).toBe('Vehicle profile saved.');
+        expect(form.feedback.textContent).toBe('Профиль сохранён.');
         expect(form.feedback.classList.contains('text-green-700')).toBe(true);
         expect(form.errors.classList.contains('hidden')).toBe(true);
     });

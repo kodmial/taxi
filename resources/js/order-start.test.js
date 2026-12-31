@@ -108,7 +108,7 @@ function createPage(attributes = {}) {
             'data-error-403': 'Forbidden arrival.',
             'data-error-409': 'Order already changed.',
             'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
-            'data-generic-error': 'Не удалось отметьте прибытие.',
+            'data-generic-error': 'Не удалось отметить прибытие.',
             'data-network-error': 'Network down.',
         },
         elements: [button],
@@ -120,7 +120,7 @@ function createPage(attributes = {}) {
             'data-error-403': 'Forbidden complete.',
             'data-error-409': 'Order status has already changed.',
             'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
-            'data-generic-error': 'Не удалось начать trip.',
+            'data-generic-error': 'Не удалось начать поездку.',
             'data-network-error': 'Network down.',
         },
         elements: [new FakeElement({ tagName: 'button', attributes: { type: 'submit' } })],
@@ -134,7 +134,7 @@ function createPage(attributes = {}) {
             'data-error-403': 'Forbidden start.',
             'data-error-409': 'Order already changed.',
             'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
-            'data-generic-error': 'Не удалось начать trip.',
+            'data-generic-error': 'Не удалось начать поездку.',
             'data-network-error': 'Network down.',
         },
         elements: [error, button],
@@ -303,7 +303,7 @@ describe('order start helpers', () => {
             root,
             fetchImpl: vi.fn().mockResolvedValue(jsonResponse(500, null)),
         });
-        expect(error.textContent).toBe('Не удалось начать trip.');
+        expect(error.textContent).toBe('Не удалось начать поездку.');
 
         const network = await submitOrderStartForm(form, {
             root,

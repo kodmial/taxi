@@ -189,8 +189,8 @@ export async function submitOrderCompleteForm(form, options = {}) {
         const fallback = form && typeof form.getAttribute === 'function'
             ? form.getAttribute(`data-error-${result.status}`)
                 || form.getAttribute('data-generic-error')
-                || 'Не удалось完成旅程.'
-            : 'Не удалось完成旅程.';
+                || 'Не удалось завершить поездку.'
+            : 'Не удалось завершить поездку.';
         const networkFallback = form && typeof form.getAttribute === 'function'
             ? form.getAttribute('data-network-error') || fallback
             : fallback;

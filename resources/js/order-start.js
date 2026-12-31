@@ -100,12 +100,6 @@ export function applyStartedStatus(root, status = 'in_progress') {
 export const applyInProgressStatus = applyStartedStatus;
 
 export async function startOrder(orderId, options = {}) {
-    const form = options.form ?? (typeof document !== 'undefined' ? document.querySelector('form') : null);
-    const fallback = form && typeof form.getAttribute === 'function'
-        ? form.getAttribute(`data-error-${result.status}`)
-            || form.getAttribute('data-generic-error')
-            || 'Не удалось начать trip.'
-        : 'Не удалось начать trip.';
     const root = options.root ?? (typeof document !== 'undefined' ? document : null);
     const fetchImpl = options.fetchImpl ?? globalThis.fetch;
     const location = options.location ?? resolveLocation();
@@ -193,8 +187,8 @@ export async function submitOrderStartForm(form, options = {}) {
         const fallback = form && typeof form.getAttribute === 'function'
             ? form.getAttribute(`data-error-${result.status}`)
                 || form.getAttribute('data-generic-error')
-                || 'Не удалось начать trip.'
-            : 'Не удалось начать trip.';
+                || 'Не удалось начать поездку.'
+            : 'Не удалось начать поездку.';
         const networkFallback = form && typeof form.getAttribute === 'function'
             ? form.getAttribute('data-network-error') || fallback
             : fallback;

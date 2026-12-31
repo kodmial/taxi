@@ -108,7 +108,7 @@ function createPage(attributes = {}) {
             'data-error-403': 'Forbidden complete.',
             'data-error-409': 'Order already changed.',
             'data-error-419': 'Сессия истекла. Пожалуйста, перезагрузите страницу и попробуйте снова.',
-            'data-generic-error': 'Не удалось完成旅程.',
+            'data-generic-error': 'Не удалось завершить поездку.',
             'data-network-error': 'Network down.',
             ...attributes,
         },
@@ -319,7 +319,7 @@ describe('order complete helpers', () => {
             location,
             fetchImpl: vi.fn().mockResolvedValue(jsonResponse(500, null)),
         });
-        expect(error.textContent).toBe('Не удалось完成旅程.');
+        expect(error.textContent).toBe('Не удалось завершить поездку.');
 
         const network = await submitOrderCompleteForm(form, {
             root,

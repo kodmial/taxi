@@ -20,11 +20,11 @@ export const ADDRESS_RESULT_FIELDS = Object.freeze([
     'destination_lng',
 ]);
 export const EMPTY_ADDRESS_MESSAGE = 'Введите адрес.';
-export const PICKUP_EMPTY_MESSAGE = 'Введите адрес pickup.';
+export const PICKUP_EMPTY_MESSAGE = 'Введите адрес посадки.';
 export const DESTINATION_EMPTY_MESSAGE = 'Введите адрес назначения.';
 export const GEOCODER_ERROR_MESSAGE = 'Не удалось найти адрес. Пожалуйста, попробуйте снова.';
 export const GEOLOCATION_MANUAL_MESSAGE =
-    'Определение местоположения недоступно. Введите адрес pickup вручную.';
+    'Определение местоположения недоступно. Введите адрес посадки вручную.';
 export const ORDER_SUBMIT_ERROR_MESSAGE = 'Не удалось создать заказ. Пожалуйста, попробуйте снова.';
 export const ORDER_CONFLICT_MESSAGE = 'У вас уже есть активный заказ.';
 export const SELECT_ON_MAP_MESSAGE = 'Выберите точку на карте.';
@@ -816,7 +816,7 @@ export function createAddressController(form, options = {}) {
             const descriptor = {
                 coords: [state.lat, state.lng],
                 properties: {
-                    hintContent: field === 'pickup' ? 'Pickup' : 'Destination',
+                    hintContent: field === 'pickup' ? 'Посадка' : 'Назначение',
                 },
             };
             const exists = typeof mapController.hasMarker === 'function'

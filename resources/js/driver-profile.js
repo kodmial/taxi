@@ -270,7 +270,7 @@ export async function submitDriverProfileForm(form, options = {}) {
             }
 
             clearProfileErrors(form);
-            setProfileFeedback(form, 'Vehicle profile saved.');
+            setProfileFeedback(form, 'Профиль сохранён.');
         } else if (status === 422 && data && data.errors) {
             clearProfileFeedback(form);
             renderProfileErrors(form, data.errors);

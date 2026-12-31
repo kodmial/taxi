@@ -181,8 +181,8 @@ export async function submitOrderArriveForm(form, options = {}) {
         const fallback = form && typeof form.getAttribute === 'function'
             ? form.getAttribute(`data-error-${result.status}`)
                 || form.getAttribute('data-generic-error')
-                || 'Не удалось отметьте прибытие.'
-            : 'Не удалось отметьте прибытие.';
+                || 'Не удалось отметить прибытие.'
+            : 'Не удалось отметить прибытие.';
         const networkFallback = form && typeof form.getAttribute === 'function'
             ? form.getAttribute('data-network-error') || fallback
             : fallback;

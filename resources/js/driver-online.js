@@ -22,7 +22,7 @@ export const DRIVER_PROFILE_LINK_SELECTOR = '[data-driver-profile-link]';
 /**
  * Fallback message for a profile-required 409 without a message body.
  */
-export const DRIVER_PROFILE_REQUIRED_MESSAGE = 'Ваша профиль неполная. Заполните модель, цвет и номер автомобиля перед поездкой онлайн.';
+export const DRIVER_PROFILE_REQUIRED_MESSAGE = 'Профиль водителя неполный. Заполните модель, цвет и номер автомобиля перед выходом на линию.';
 
 /**
  * Determine whether a failed response is the profile-required conflict.
