@@ -722,6 +722,85 @@ describe('address form controller', () => {
         geo.stopGeolocationWatch();
     });
 
+    it('shows Russian geocoder error message and blocks submission', async () => {
+        const { address } = await load();
+        const ymaps = createYmaps(() => Promise.reject(new Error('reverse failed')));
+        const mapController = createMapController();
+        const fetch = vi.fn();
+        const harness = createHarness({ ymaps, controllerOptions: { mapController, fetch } });
+        const controller = address.createAddressForm(harness.form, harness.options);
+
+        // Click on map to trigger reverse geocoding - this should fail
+        // Form starts with empty addresses for both pickup and destination
+        mapController.click(55.5, 37.5);
+        await flushPromises();
+
+        // After click, reverse geocoding failed, so error should be shown
+        expect(harness.elements.fields.pickup.error.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
+        expect(harness.globalError.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
+        // Address should be empty since geocoding failed
+        expect(controller.getResult().pickup_address).toBe('');
+
+        const result = await controller.submit(null);
+        expect(result.ok).toBe(false);
+        expect(fetch).not.toHaveBeenCalled();
+
+        controller.destroy();
+    });
+
+    it('shows Russian manual input error and blocks submission with empty address', async () => {
+        const { address } = await load();
+        const ymaps = createYmaps(async () => {
+            return Promise.resolve({
+                geoObjects: [],
+            });
+        });
+        const fetch = vi.fn();
+        const harness = createHarness({ ymaps, controllerOptions: { fetch } });
+        const controller = address.createAddressForm(harness.form, harness.options);
+
+        // Set manual input, then trigger geocoding failure
+        controller.setManualInput('pickup', 'Some address');
+        // Now trigger geocodeManualCoordinates which will fail since the geocoder returns no results
+        const geocodeResult = await controller.geocodeManualCoordinates('pickup', 'Some address');
+        expect(geocodeResult.ok).toBe(false);
+        // Field error should show the Russian geocoder message
+        expect(harness.elements.fields.pickup.error.textContent).toBe(address.GEOCODER_ERROR_MESSAGE);
+
+        const result = await controller.submit(null);
+        expect(result.ok).toBe(false);
+        expect(fetch).not.toHaveBeenCalled();
+
+        controller.destroy();
+    });
+
+    it('does not submit order with empty/invalid coordinates', async () => {
+        const { address } = await load();
+        const fetch = vi.fn();
+        const harness = createHarness({ controllerOptions: { fetch } });
+        const controller = address.createAddressForm(harness.form, harness.options);
+
+        // Set invalid coordinates (null) and empty address
+        controller.fields.pickup.lat = null;
+        controller.fields.pickup.lng = null;
+        controller.fields.pickup.address = '';
+
+        const result = await controller.validate();
+        expect(result.ok).toBe(false);
+        expect(fetch).not.toHaveBeenCalled();
+
+        // Also test with completely empty coordinates
+        controller.fields.pickup.lat = undefined;
+        controller.fields.pickup.lng = undefined;
+        controller.fields.pickup.address = '';
+
+        const result2 = await controller.validate();
+        expect(result2.ok).toBe(false);
+        expect(fetch).not.toHaveBeenCalled();
+
+        controller.destroy();
+    });
+
     it('handles geocoder failure while geolocating pickup - coordinates preserved', async () => {
         const { address, geo } = await load();
         const ymaps = createYmaps(() => Promise.reject(new Error('reverse down')));

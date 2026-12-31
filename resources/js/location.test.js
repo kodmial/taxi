@@ -933,3 +933,153 @@ describe('location tracking integration', () => {
         });
     });
 });
+
+describe('location tracking fallback scenarios', () => {
+    function setupFallback({ maps = [createMapController()], errorElement = true } = {}) {
+        const storage = new MemoryStorage();
+        const win = new FakeWindow();
+        vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const page = createDocument({ token: 'csrf-token', errorElement, maps });
+        const geo = createGeolocation();
+        const fetch = vi.fn().mockResolvedValue(response(200, {}));
+        return { page, geo, fetch, win, storage };
+    }
+
+    it('shows error with no cached fallback position - marker not added, centerMap not called', async () => {
+        const { initLocationTracking, GEOLOCATION_DENIED_MESSAGE, LOCATION_MARKER_ID } = await loadLocation();
+        const controller = createMapController();
+        const { page, geo, fetch, win, storage } = setupFallback({ maps: [controller] });
+
+        // Do NOT set any cached position - taxi.geo.last is empty
+        // Init tracking and then simulate permission denied
+        initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        geo.emitError({ code: 1, message: 'Permission denied' });
+
+        // No fallback should be applied since there's no cached position
+        expect(page.error.hidden).toBe(false);
+        expect(page.error.textContent).toBe(GEOLOCATION_DENIED_MESSAGE);
+        expect(controller.getMarker(LOCATION_MARKER_ID)).toBeNull();
+        // centerMap should not be called when there's no position to apply
+        expect(controller.centerMap).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
+
+        await flushPromises();
+    });
+
+    it('cache write happens before emitError in the error handling path', async () => {
+        const storage = new MemoryStorage();
+        const win = new FakeWindow();
+        vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const page = createDocument({ token: 'csrf-token' });
+        const geo = createGeolocation();
+        const fetch = vi.fn().mockResolvedValue(response(200, {}));
+        const { initLocationTracking, LOCATION_MARKER_ID } = await loadLocation();
+        const controller = createMapController();
+        page.mapElements.push({ __taxiMapController: controller });
+
+        initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        // Emit a fresh position first - this should be cached via processGeolocationPosition
+        geo.emitPosition(55.7558, 37.6173);
+
+        // Verify the position was cached
+        expect(JSON.parse(storage.getItem('taxi.geo.last'))).toEqual({
+            latitude: 55.7558,
+            longitude: 37.6173,
+            accuracy: 10,
+            updatedAt: expect.any(String),
+        });
+
+        // Now simulate a geolocation error - the error handler should apply
+        // the cached position as fallback
+        geo.emitError({ code: 1 });
+
+        // Fallback position should have been applied from the real cache
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([55.7558, 37.6173]);
+        // centerMap should have been called with the cached position
+        expect(controller.centerMap).toHaveBeenCalledWith([55.7558, 37.6173]);
+
+        await flushPromises();
+    });
+
+    it('addMarker and centerMap called correctly in denied/timeout fallback scenarios', async () => {
+        const { initLocationTracking, GEOLOCATION_DENIED_MESSAGE, GEOLOCATION_ERROR_MESSAGE, LOCATION_MARKER_ID } = await loadLocation();
+        const controller = createMapController();
+        const { page, geo, fetch, win, storage } = setupFallback({ maps: [controller] });
+
+        // Test: denied error with no cached position
+        initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        geo.emitError({ code: 1 }); // denied
+
+        expect(page.error.hidden).toBe(false);
+        expect(page.error.textContent).toBe(GEOLOCATION_DENIED_MESSAGE);
+        // With no cached position, marker should not be added
+        expect(controller.getMarker(LOCATION_MARKER_ID)).toBeNull();
+        // centerMap should not be called when there's no position
+        expect(controller.centerMap).not.toHaveBeenCalled();
+
+        // Test: timeout error with cached position from sessionStorage
+        storage.setItem('taxi.geo.last', JSON.stringify({
+            latitude: 50.0, longitude: 30.0, accuracy: 25, updatedAt: new Date().toISOString(),
+        }));
+
+        // Emit error again - the error handler reads getLastPosition which reads from cache
+        geo.emitError({ code: 3 }); // timeout
+
+        expect(page.error.hidden).toBe(false);
+        expect(page.error.textContent).toBe(GEOLOCATION_ERROR_MESSAGE);
+        // Fallback should apply the cached position
+        expect(controller.getMarker(LOCATION_MARKER_ID).coords).toEqual([50.0, 30.0]);
+        // centerMap should have been called with the cached position
+        expect(controller.centerMap).toHaveBeenCalledWith([50.0, 30.0]);
+
+        await flushPromises();
+    });
+
+    it('re-init location tracking stops old watch and starts new one', async () => {
+        const { initLocationTracking } = await loadLocation();
+        const controller = createMapController();
+        const { page, geo, fetch, win } = setupFallback({ maps: [controller] });
+
+        // First initialization
+        const watchId1 = initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        expect(watchId1).toBe(7); // default watchId from fake geolocation
+        // First init doesn't clear existing watch (there wasn't one)
+
+        // Second initialization on same document
+        const watchId2 = initLocationTracking(page.doc, {
+            geolocation: geo.geolocation,
+            fetch,
+        });
+
+        // Old watch should be cleared with its watchId
+        expect(geo.geolocation.clearWatch).toHaveBeenCalledWith(7);
+        // New watch should be started
+        expect(geo.geolocation.watchPosition).toHaveBeenCalledTimes(2);
+        expect(watchId2).toBe(7);
+
+        // Emit position should work with new tracking
+        geo.emitPosition(55.8, 37.9);
+        expect(controller.getMarker('user-location').coords).toEqual([55.8, 37.9]);
+        expect(controller.centerMap).toHaveBeenCalledWith([55.8, 37.9]);
+
+        await flushPromises();
+    });
+});
