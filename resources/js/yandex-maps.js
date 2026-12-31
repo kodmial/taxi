@@ -1,3 +1,5 @@
+import { GEO_STORAGE_KEY, processGeolocationPosition } from './geo.js';
+
 export const YANDEX_MAPS_SCRIPT_ID = 'yandex-maps-api';
 export const YANDEX_MAPS_API_BASE_URL = 'https://api-maps.yandex.ru/2.1/';
 export const MAP_CONFIGURATION_ERROR_MESSAGE =
@@ -8,7 +10,7 @@ export const MAP_INITIALIZATION_ERROR_MESSAGE = 'Не удалось иници�
 const DEFAULT_CENTER = [55.751244, 37.618423];
 const DEFAULT_ZOOM = 14;
 
-export const GEO_STORAGE_KEY = 'taxi.geo.last';
+export { GEO_STORAGE_KEY };
 export const LOCATION_MARKER_ID = 'user-location';
 export const GEOLOCATION_YOUR_LOCATION_MESSAGE = 'Вы здесь';
 export const LOCATION_MARKER_PRESET = 'islands#blueCircleDotIcon';
@@ -1092,7 +1094,7 @@ function getLocationMapCanvas(button) {
 
 function appendMapFeedback(button, element) {
     const fallbackBody = typeof document !== 'undefined' && document !== null ? document.body : null;
-    const targets = [getLocationMapCanvas(button), getLocationMapScreen(button), fallbackBody];
+    const targets = [getLocationMapScreen(button), getLocationMapCanvas(button), fallbackBody];
 
     for (const target of targets) {
         if (target && typeof target.appendChild === 'function') {
@@ -1200,23 +1202,16 @@ function applyLocationMarker(controller, coords) {
     }
 }
 
-function persistGeoPosition(position) {
-    try {
-        const storage =
-            typeof globalThis.sessionStorage !== 'undefined' ? globalThis.sessionStorage : null;
-
-        storage?.setItem?.(GEO_STORAGE_KEY, JSON.stringify(position));
-    } catch {
-        // Storage may be unavailable (private mode, quota, security errors).
-    }
-}
-
 function clearLocationError(mapScreen) {
-    const errorElement = mapScreen?.querySelector?.('[data-location-error]');
+    if (!mapScreen || typeof mapScreen.querySelectorAll !== 'function') {
+        return;
+    }
 
-    if (errorElement) {
-        errorElement.hidden = true;
-        errorElement.textContent = '';
+    for (const selector of ['[data-location-error]', '[data-location-map-error]']) {
+        for (const errorElement of Array.from(mapScreen.querySelectorAll(selector))) {
+            errorElement.hidden = true;
+            errorElement.textContent = '';
+        }
     }
 }
 
@@ -1262,11 +1257,6 @@ export function initLocationButton() {
         };
 
         button.addEventListener('click', run);
-        button.addEventListener('keydown', async (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                await run(event);
-            }
-        });
 
         button.__locationButtonInitialized = true;
     });
@@ -1287,8 +1277,8 @@ export async function requestCurrentLocation(button) {
 
     button.__currentLocationInFlight = true;
 
-    const originalDisabled = button.disabled;
-    button.disabled = true;
+    const originalAriaDisabled = button.getAttribute('aria-disabled');
+    button.setAttribute('aria-disabled', 'true');
     button.setAttribute('aria-busy', 'true');
 
     try {
@@ -1341,9 +1331,12 @@ export async function requestCurrentLocation(button) {
                     }
 
                     resolve({
-                        latitude,
-                        longitude,
-                        accuracy: toFiniteNumber(coords.accuracy),
+                        coords: {
+                            latitude,
+                            longitude,
+                            accuracy: toFiniteNumber(coords.accuracy),
+                        },
+                        timestamp: toFiniteNumber(positionResult?.timestamp),
                     });
                 },
                 (error) => reject(error),
@@ -1355,15 +1348,15 @@ export async function requestCurrentLocation(button) {
             );
         });
 
-        const coords = [position.latitude, position.longitude];
+        const processedPosition = processGeolocationPosition(position);
+
+        if (!processedPosition) {
+            return;
+        }
+
+        const coords = [processedPosition.latitude, processedPosition.longitude];
 
         applyLocationMarker(controller, coords);
-        persistGeoPosition({
-            latitude: position.latitude,
-            longitude: position.longitude,
-            accuracy: position.accuracy,
-            updatedAt: new Date().toISOString(),
-        });
 
         const zoom = currentMapZoom(controller);
         controller.centerMap(coords, zoom);
@@ -1384,7 +1377,7 @@ export async function requestCurrentLocation(button) {
                     locErrorElement.setAttribute('role', 'alert');
                     locErrorElement.setAttribute('data-location-error', '');
                     locErrorElement.className =
-                        'rounded-card border border-taxi-danger/30 bg-red-50 px-4 py-3 text-sm text-red-900';
+                        'map-feedback rounded-card border border-taxi-danger/30 bg-red-50 px-4 py-3 text-sm text-red-900';
                     locErrorElement.hidden = false;
                     appendMapFeedback(button, locErrorElement);
                 }
@@ -1396,7 +1389,12 @@ export async function requestCurrentLocation(button) {
             }
         }
     } finally {
-        button.disabled = originalDisabled;
+        if (originalAriaDisabled === null) {
+            button.removeAttribute('aria-disabled');
+        } else {
+            button.setAttribute('aria-disabled', originalAriaDisabled);
+        }
+
         button.removeAttribute('aria-busy');
         button.__currentLocationInFlight = false;
     }
@@ -1431,7 +1429,7 @@ function showMapErrorNearButton(button, code, message) {
         locErrorElement.setAttribute('data-map-error', code);
         locErrorElement.setAttribute('data-location-map-error', code);
         locErrorElement.className =
-            'rounded-card border border-taxi-danger/30 bg-red-50 px-4 py-3 text-sm text-red-900 w-full max-w-xs mt-2';
+            'map-feedback rounded-card border border-taxi-danger/30 bg-red-50 px-4 py-3 text-sm text-red-900';
         appendMapFeedback(button, locErrorElement);
     }
 

@@ -24,6 +24,7 @@ import {
     GEO_STORAGE_KEY,
     LOCATION_MARKER_ID,
 } from './yandex-maps.js';
+import { subscribePosition } from './geo.js';
 
 function matchesCompoundSelector(element, selector) {
     if (!element || typeof element.getAttribute !== 'function') {
@@ -1475,7 +1476,7 @@ describe('location button coverage', () => {
         expect(ctx.map.setCenter).toHaveBeenCalledWith([55.751244, 37.618423], 16);
         expect(ctx.errorParagraph.hidden).toBe(true);
         expect(ctx.errorParagraph.textContent).toBe('');
-        expect(ctx.button.disabled).toBe(false);
+        expect(ctx.button.getAttribute('aria-disabled')).toBeNull();
         expect(ctx.button.getAttribute('aria-busy')).toBeNull();
     });
 
@@ -1486,10 +1487,13 @@ describe('location button coverage', () => {
             { latitude: 55.751244, longitude: 37.618423, accuracy: 12 },
             { latitude: 55.76, longitude: 37.63, accuracy: 8 },
         ]);
+        const received = [];
+        const unsubscribe = subscribePosition((position) => received.push(position));
 
         expect(ctx.controller.hasMarker(LOCATION_MARKER_ID)).toBe(false);
 
         await requestCurrentLocation(ctx.button);
+        unsubscribe();
 
         const marker = ctx.controller.getMarker(LOCATION_MARKER_ID);
         expect(marker).not.toBeNull();
@@ -1504,6 +1508,8 @@ describe('location button coverage', () => {
         expect(cached.longitude).toBe(37.618423);
         expect(cached.accuracy).toBe(12);
         expect(cached.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+        expect(received).toHaveLength(1);
+        expect(received[0]).toEqual(cached);
 
         ctx.setZoom(18);
         await requestCurrentLocation(ctx.button);
@@ -1538,7 +1544,7 @@ describe('location button coverage', () => {
 
         const request = requestCurrentLocation(ctx.button);
 
-        expect(ctx.button.disabled).toBe(true);
+        expect(ctx.button.getAttribute('aria-disabled')).toBe('true');
         expect(ctx.button.getAttribute('aria-busy')).toBe('true');
 
         await requestCurrentLocation(ctx.button);
@@ -1548,7 +1554,7 @@ describe('location button coverage', () => {
         await request;
 
         expect(ctx.map.setCenter).toHaveBeenCalledWith([10, 20], 15);
-        expect(ctx.button.disabled).toBe(false);
+        expect(ctx.button.getAttribute('aria-disabled')).toBeNull();
         expect(ctx.button.getAttribute('aria-busy')).toBeNull();
     });
 
@@ -1571,30 +1577,21 @@ describe('location button coverage', () => {
         expect(ctx.map.setCenter).toHaveBeenCalledWith([55.751244, 37.618423], 15);
     });
 
-    it('wires Enter and Space keys but ignores other keys', async () => {
+    it('keeps native button keyboard behavior by relying only on the click handler', async () => {
         const ctx = createLocationTestContext();
         installGeoStorage();
         const { geolocation } = stubGeolocationSuccess();
 
         initLocationButton();
 
-        ctx.button.dispatch('keydown', {
-            key: 'Tab',
-            preventDefault: vi.fn(),
-            stopPropagation: vi.fn(),
-        });
+        const keydown = { key: 'Enter', preventDefault: vi.fn(), stopPropagation: vi.fn() };
+        ctx.button.dispatch('keydown', keydown);
         expect(geolocation.getCurrentPosition).not.toHaveBeenCalled();
+        expect(keydown.preventDefault).not.toHaveBeenCalled();
 
-        const enter = { key: 'Enter', preventDefault: vi.fn(), stopPropagation: vi.fn() };
-        ctx.button.dispatch('keydown', enter);
+        ctx.button.dispatch('click', { preventDefault: vi.fn(), stopPropagation: vi.fn() });
         await vi.waitFor(() => expect(ctx.map.setCenter).toHaveBeenCalledTimes(1));
-        await vi.waitFor(() => expect(ctx.button.disabled).toBe(false));
-        expect(enter.preventDefault).toHaveBeenCalled();
-
-        const space = { key: ' ', preventDefault: vi.fn(), stopPropagation: vi.fn() };
-        ctx.button.dispatch('keydown', space);
-        await vi.waitFor(() => expect(ctx.map.setCenter).toHaveBeenCalledTimes(2));
-        expect(space.preventDefault).toHaveBeenCalled();
+        expect(geolocation.getCurrentPosition).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -1620,7 +1617,7 @@ describe('location button coverage', () => {
 
         expect(ctx.errorParagraph.hidden).toBe(false);
         expect(ctx.errorParagraph.textContent).toBe(message);
-        expect(ctx.button.disabled).toBe(false);
+        expect(ctx.button.getAttribute('aria-disabled')).toBeNull();
         expect(ctx.button.getAttribute('aria-busy')).toBeNull();
     });
 
@@ -1642,7 +1639,8 @@ describe('location button coverage', () => {
         expect(created.textContent).toBe(
             'Не удалось определить местоположение. Проверьте подключение к интернету и попробуйте снова.',
         );
-        expect(ctx.canvas.children).toContain(created);
+        expect(ctx.screen.children).toContain(created);
+        expect(created.getAttribute('class')).toContain('map-feedback');
     });
 
     it('shows default Russian error when geolocation is unavailable', async () => {
@@ -1674,7 +1672,7 @@ describe('location button coverage', () => {
         expect(ctx.errorParagraph.textContent).toBe(
             'Не удалось определить ваше текущее местоположение.',
         );
-        expect(ctx.button.disabled).toBe(false);
+        expect(ctx.button.getAttribute('aria-disabled')).toBeNull();
     });
 
     it('still recenters when sessionStorage throws', async () => {
@@ -1706,6 +1704,25 @@ describe('location button coverage', () => {
         expect(centerMapSpy).toHaveBeenCalledWith([55.751244, 37.618423], undefined);
     });
 
+    it('clears stale map errors after a successful manual recenter', async () => {
+        const ctx = createLocationTestContext();
+        installGeoStorage();
+        const staleError = ctx.doc.createElement('div');
+        staleError.setAttribute('role', 'alert');
+        staleError.setAttribute('data-map-error', 'configuration');
+        staleError.setAttribute('data-location-map-error', 'configuration');
+        staleError.textContent = 'Старая ошибка карты';
+        staleError.hidden = false;
+        ctx.screen.appendChild(staleError);
+        stubGeolocationSuccess();
+
+        await requestCurrentLocation(ctx.button);
+
+        expect(ctx.map.setCenter).toHaveBeenCalledWith([55.751244, 37.618423], 15);
+        expect(staleError.hidden).toBe(true);
+        expect(staleError.textContent).toBe('');
+    });
+
     it.each([
         ['load', MAP_LOAD_ERROR_MESSAGE],
         ['initialization', MAP_INITIALIZATION_ERROR_MESSAGE],
@@ -1723,9 +1740,11 @@ describe('location button coverage', () => {
         const shown = ctx.screen.querySelector(`[data-location-map-error="${code}"]`);
         expect(shown).not.toBeNull();
         expect(shown.getAttribute('data-map-error')).toBe(code);
+        expect(shown.getAttribute('class')).toContain('map-feedback');
+        expect(shown.parentElement).toBe(ctx.screen);
         expect(shown.textContent).toBe(message);
         expect(geolocation.getCurrentPosition).not.toHaveBeenCalled();
-        expect(ctx.button.disabled).toBe(false);
+        expect(ctx.button.getAttribute('aria-disabled')).toBeNull();
     });
 
     it('classifies an uninitialized map without visible error as initialization error', async () => {

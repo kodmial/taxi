@@ -177,6 +177,7 @@ initOrderCompleteForms(document);
 initOrderCancelForms(document);
 initDriverProfileForms(document);
 initLocationTracking(document);
+initLocationButton();
 initRouteNavigation(document);
 initAddressForms(document);
 initClientHome(document);
@@ -186,5 +187,4 @@ const availableOrdersPoller = initAvailableOrdersPolling(document);
 void initMapElements(document).then(() => {
     orderPoller?.refresh();
     availableOrdersPoller?.refresh();
-    initLocationButton();
 });

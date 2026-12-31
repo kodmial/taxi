@@ -183,6 +183,33 @@ when available and only downloads Playwright Chromium on CI when no browser is
 installed. This keeps the check wired into existing CI commands without editing
 `.github/workflows/**`.
 
+## Location button browser checks
+
+`LocationButtonPagesTest` asserts that all four map pages (`/client`,
+`/client/orders/active`, `/driver`, `/driver/orders/active`) render the
+accessible `data-map-location-button` control with the Russian label
+`Моё местоположение`.
+
+`LocationButtonBrowserTest` starts two temporary Laravel built-in servers on
+loopback ports with a shared SQLite database: one with a Yandex Maps key and one
+without. It logs in through the real `/login` route and runs
+`scripts/location-button-check.mjs` against the four real map pages and the
+missing-map-key page. The Playwright check verifies HTTP/CSP headers, layout and
+hit-testing at 360, 390, and 430 px widths, visible geolocation and map errors,
+the `aria-disabled` in-flight guard, clearing errors after success, backend
+location updates, and rejection of stale watch positions. Browsers are stubbed
+only for geolocation and the Yandex Maps SDK; routing, auth, Blade, assets, and
+session cookies come from the real servers.
+
+```sh
+# Runs as part of the PHP test/coverage gate and via the PHP filter
+php artisan test --filter=LocationButtonPagesTest
+php artisan test --filter=LocationButtonBrowserTest
+
+# Run the Node check directly against a config JSON (see the feature test)
+node scripts/location-button-check.mjs --config /path/to/config.json
+```
+
 ## Temporary test hosting (GitHub Actions)
 
 A manual workflow runs the whole Laravel app with a production Vite build and a

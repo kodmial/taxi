@@ -169,6 +169,55 @@ describe('shared geolocation contract', () => {
         });
     });
 
+    it('processes manual positions through the shared pipeline and rejects stale watch positions', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-05-01T10:12:00.000Z'));
+        const storage = new MemoryStorage();
+        const win = new FakeWindow();
+        vi.stubGlobal('sessionStorage', storage);
+        vi.stubGlobal('window', win);
+        const { geolocation, emitPosition } = createGeolocation();
+        const geo = await loadGeo();
+        const received = [];
+        geo.subscribePosition((position) => received.push(position));
+
+        geo.startGeolocationWatch({ geolocation });
+
+        const fresh = geo.processGeolocationPosition({
+            coords: { latitude: 55.75, longitude: 37.61, accuracy: 8 },
+            timestamp: Date.parse('2026-05-01T10:11:30.000Z'),
+        });
+
+        expect(fresh).toMatchObject({
+            latitude: 55.75,
+            longitude: 37.61,
+            accuracy: 8,
+        });
+        expect(received).toHaveLength(1);
+        expect(JSON.parse(storage.getItem('taxi.geo.last'))).toEqual(fresh);
+
+        emitPosition({
+            coords: { latitude: 55.1, longitude: 37.1, accuracy: 50 },
+            timestamp: Date.parse('2026-05-01T10:11:00.000Z'),
+        });
+
+        expect(received).toHaveLength(1);
+        expect(geo.getLastPosition()).toEqual(fresh);
+        expect(JSON.parse(storage.getItem('taxi.geo.last'))).toEqual(fresh);
+
+        emitPosition({
+            coords: { latitude: 55.8, longitude: 37.7, accuracy: 4 },
+            timestamp: Date.parse('2026-05-01T10:11:45.000Z'),
+        });
+
+        expect(received).toHaveLength(2);
+        expect(geo.getLastPosition()).toMatchObject({
+            latitude: 55.8,
+            longitude: 37.7,
+            accuracy: 4,
+        });
+    });
+
     it('keeps the last valid position when invalid coordinates or geolocation errors follow', async () => {
         const storage = new MemoryStorage();
         const win = new FakeWindow();
