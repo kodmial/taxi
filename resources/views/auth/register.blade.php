@@ -12,6 +12,8 @@
             <form method="POST" action="{{ route('register') }}" class="mt-4 flex min-h-0 flex-1 flex-col gap-3" data-auth-form="register">
                 @csrf
 
+                @include('components.errors')
+
                 <div class="space-y-1">
                     <label for="name" class="block text-xs font-medium">{{ __('Name') }}</label>
                     <input
@@ -24,6 +26,9 @@
                         autocomplete="name"
                         class="min-h-11 w-full min-w-0 rounded-control border border-taxi-border bg-white px-3 py-2 text-base"
                     >
+                    @error('name')
+                        <span class="text-sm text-red-600">{{ $message }}</span>
+                    @enderror
                 </div>
 
                 <div class="space-y-1">
@@ -38,6 +43,9 @@
                         inputmode="email"
                         class="min-h-11 w-full min-w-0 rounded-control border border-taxi-border bg-white px-3 py-2 text-base"
                     >
+                    @error('email')
+                        <span class="text-sm text-red-600">{{ $message }}</span>
+                    @enderror
                 </div>
 
                 <div class="space-y-1">
@@ -51,6 +59,9 @@
                         <option value="client" @selected(old('role', 'client') === 'client')>{{ __('Client') }}</option>
                         <option value="driver" @selected(old('role') === 'driver')>{{ __('Driver') }}</option>
                     </select>
+                    @error('role')
+                        <span class="text-sm text-red-600">{{ $message }}</span>
+                    @enderror
                 </div>
 
                 <div class="space-y-1">
@@ -64,6 +75,9 @@
                         autocomplete="new-password"
                         class="min-h-11 w-full min-w-0 rounded-control border border-taxi-border bg-white px-3 py-2 text-base"
                     >
+                    @error('password')
+                        <span class="text-sm text-red-600">{{ $message }}</span>
+                    @enderror
                 </div>
 
                 <div class="space-y-1">
@@ -77,6 +91,9 @@
                         autocomplete="new-password"
                         class="min-h-11 w-full min-w-0 rounded-control border border-taxi-border bg-white px-3 py-2 text-base"
                     >
+                    @error('password_confirmation')
+                        <span class="text-sm text-red-600">{{ $message }}</span>
+                    @enderror
                 </div>
 
                 <div class="thumb-footer space-y-2 pt-2">

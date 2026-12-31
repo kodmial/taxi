@@ -13,6 +13,7 @@
         "update:mobile-ui-baselines": "UPDATE_MOBILE_UI_BASELINES=1 php artisan test --filter=MobileUiPlaywrightTest"
     },
     "devDependencies": {
+        "@playwright/test": "^1.66.1",
         "@tailwindcss/vite": "^4.0.0",
         "@vitest/coverage-v8": "4.1.12",
         "concurrently": "^10.0.3",
