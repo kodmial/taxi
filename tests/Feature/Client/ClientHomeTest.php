@@ -222,7 +222,7 @@ class ClientHomeTest extends TestCase
             ->postJson('/api/orders', $this->validPayload())
             ->assertStatus(409)
             ->assertJson([
-                'message' => "Client [{$client->id}] already has an active order.",
+                'message' => "У клиента уже есть активный заказ.",
             ]);
 
         $this->assertSame(1, Order::query()->where('client_id', $client->id)->count());

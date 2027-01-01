@@ -161,7 +161,7 @@ class OrderAcceptanceConcurrencyTest extends TestCase
         $this->assertSame(OrderStatus::Accepted->value, $accepted[0]['status']);
         $this->assertSame($driver->id, $accepted[0]['driver_id']);
         $this->assertStringContainsString(
-            "Driver [{$driver->id}] already has an active order.",
+            "У водителя уже есть активный заказ.",
             (string) ($conflicts[0]['message'] ?? ''),
         );
 

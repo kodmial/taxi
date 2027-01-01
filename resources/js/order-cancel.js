@@ -5,7 +5,7 @@ import { renderOrderPanel } from './order-polling.js';
 
 export const ORDER_CANCEL_ENDPOINT_PREFIX = '/client/orders/';
 export const ORDER_CANCEL_DRIVER_ENDPOINT_PREFIX = '/driver/orders/';
-export const ORDER_CANCEL_CONFIRM_MESSAGE = 'Cancel this order?';
+export const ORDER_CANCEL_CONFIRM_MESSAGE = 'Отменить заказ?';
 export const ORDER_CANCEL_DEFAULT_HOME_PATH = '/client';
 export const ORDER_CANCEL_DRIVER_HOME_PATH = '/driver';
 export const ORDER_CANCEL_NETWORK_ERROR = 'Соединение потеряно. Пробуем снова скоро.';

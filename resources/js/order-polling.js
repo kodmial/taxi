@@ -73,6 +73,16 @@ function queryOne(root, selector) {
     }
 }
 
+function statusRussian(status) {
+    return status === 'new' ? 'Новый'
+        : status === 'accepted' ? 'Принят'
+        : status === 'arrived' ? 'Водитель прибыл'
+        : status === 'in_progress' ? 'Поездка идёт'
+        : status === 'completed' ? 'Завершён'
+        : status === 'cancelled' ? 'Отменён'
+        : status;
+}
+
 function setText(root, selector, text) {
     queryAll(root, selector).forEach((element) => {
         element.textContent = text;
@@ -233,8 +243,8 @@ export async function fetchActiveOrder(options = {}) {
 function markerProperties(id, order) {
     if (id === ORDER_MARKER_CLIENT_ID) {
         return {
-            hintContent: 'Client',
-            balloonContent: 'Client location',
+            hintContent: 'Клиент',
+            balloonContent: 'Место нахождения клиента',
         };
     }
 
@@ -243,8 +253,8 @@ function markerProperties(id, order) {
     const summary = [driverName, vehicle].filter(Boolean).join(' · ');
 
     return {
-        hintContent: 'Driver',
-        balloonContent: summary || 'Driver location',
+        hintContent: 'Водитель',
+        balloonContent: summary || 'Место нахождения водителя',
     };
 }
 
@@ -315,6 +325,13 @@ export function renderOrderPanel(root, order) {
     const status = activeOrder && activeOrder.status !== undefined && activeOrder.status !== null
         ? String(activeOrder.status)
         : '';
+    const statusRussian = status === 'new' ? 'Новый'
+        : status === 'accepted' ? 'Принят'
+        : status === 'arrived' ? 'Водитель прибыл'
+        : status === 'in_progress' ? 'Поездка идёт'
+        : status === 'completed' ? 'Завершён'
+        : status === 'cancelled' ? 'Отменён'
+        : status;
     const driverName = typeof activeOrder?.driver?.name === 'string' ? activeOrder.driver.name : '';
     const vehicle = isObject(activeOrder?.vehicle) ? activeOrder.vehicle : null;
     const vehicleModel = typeof vehicle?.car_model === 'string' ? vehicle.car_model : '';
@@ -322,7 +339,7 @@ export function renderOrderPanel(root, order) {
     const vehicleNumber = typeof vehicle?.car_number === 'string' ? vehicle.car_number : '';
     const vehicleText = vehicleSummary(activeOrder);
 
-    setText(root, '[data-order-status]', status);
+    setText(root, '[data-order-status]', statusRussian);
     setAttribute(root, '[data-order-status]', 'data-order-status', status);
 
     setText(root, '[data-order-driver-name]', driverName);

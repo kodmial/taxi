@@ -643,7 +643,7 @@ function createAcceptForm(doc, order, options) {
     form.setAttribute('data-error-422', ORDER_ACCEPT_MESSAGES[422]);
     form.setAttribute('data-generic-error', ORDER_ACCEPT_MESSAGES.generic);
 
-    const button = appendText(doc, form, 'button', options.acceptLabel || 'Accept order', {
+    const button = appendText(doc, form, 'button', options.acceptLabel || 'Принять заказ', {
         type: 'submit',
         class: 'inline-flex min-h-11 w-full items-center justify-center rounded-card bg-taxi-ink px-4 py-2 text-sm font-semibold text-white touch-target',
     });
@@ -667,7 +667,7 @@ function buildOrderItem(doc, order, options) {
 
     const pickup = typeof order.pickup_address === 'string' && order.pickup_address.trim() !== ''
         ? order.pickup_address
-        : `Order #${order.id}`;
+        : `Заказ #${order.id}`;
     const destination = typeof order.destination_address === 'string' ? order.destination_address : '';
     const status = typeof order.status === 'string' ? order.status : '';
 
@@ -699,11 +699,11 @@ function orderRenderKey(order, options) {
     const id = String(order.id);
     const pickup = typeof order.pickup_address === 'string' && order.pickup_address.trim() !== ''
         ? order.pickup_address
-        : `Order #${order.id}`;
+        : `Заказ #${order.id}`;
     const destination = typeof order.destination_address === 'string' ? order.destination_address : '';
     const status = typeof order.status === 'string' ? order.status : '';
 
-    return JSON.stringify([id, pickup, destination, status, options.acceptLabel || 'Accept order']);
+    return JSON.stringify([id, pickup, destination, status, options.acceptLabel || 'Принять заказ']);
 }
 
 function childNodesOf(element) {

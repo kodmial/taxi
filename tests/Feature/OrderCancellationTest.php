@@ -128,7 +128,7 @@ class OrderCancellationTest extends TestCase
             ->post("/client/orders/{$clientOrder->id}/cancel")
             ->assertStatus(302)
             ->assertRedirect('/client')
-            ->assertSessionHas('success', 'Order cancelled.');
+            ->assertSessionHas('success', 'Заказ отменён.');
 
         $this->assertSame(OrderStatus::Cancelled, $clientOrder->fresh()->status);
 
@@ -140,7 +140,7 @@ class OrderCancellationTest extends TestCase
             ->post("/driver/orders/{$driverOrder->id}/cancel")
             ->assertStatus(302)
             ->assertRedirect('/driver')
-            ->assertSessionHas('success', 'Order cancelled.');
+            ->assertSessionHas('success', 'Заказ отменён.');
 
         $this->assertSame(OrderStatus::Cancelled, $driverOrder->fresh()->status);
     }
@@ -279,10 +279,7 @@ class OrderCancellationTest extends TestCase
                     ->postEmptyJson("/{$routeRole}/orders/{$order->id}/cancel")
                     ->assertStatus(409)
                     ->assertHeader('Content-Type', 'application/json')
-                    ->assertJsonPath(
-                        'message',
-                        "Order status cannot transition from '{$status->value}' to 'cancelled'.",
-                    );
+                    ->assertJsonPath('message', 'Невозможный переход статуса заказа.');
 
                 $this->assertSame($status, $order->fresh()->status);
             }
@@ -302,12 +299,12 @@ class OrderCancellationTest extends TestCase
         $this->actingAs($client)
             ->postEmptyJson("/client/orders/{$order->id}/cancel")
             ->assertStatus(409)
-            ->assertJsonPath('message', "Order status cannot transition from 'cancelled' to 'cancelled'.");
+            ->assertJsonPath('message', 'Невозможный переход статуса заказа.');
 
         $this->actingAs($driver)
             ->postEmptyJson("/driver/orders/{$order->id}/cancel")
             ->assertStatus(409)
-            ->assertJsonPath('message', "Order status cannot transition from 'cancelled' to 'cancelled'.");
+            ->assertJsonPath('message', 'Невозможный переход статуса заказа.');
     }
 
     public function test_malformed_json_payload_returns_422_for_both_roles_without_changing_state(): void

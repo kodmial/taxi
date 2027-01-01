@@ -1320,7 +1320,7 @@ describe('available orders accept action integration', () => {
         expect(form.getAttribute('data-error-409')).toBe(ORDER_ACCEPT_MESSAGES[409]);
         expect(form.getAttribute('data-error-419')).toBe(ORDER_ACCEPT_MESSAGES[419]);
         expect(form.getAttribute('data-error-422')).toBe(ORDER_ACCEPT_MESSAGES[422]);
-        expect(form.querySelector('button').textContent).toContain('Accept order');
+        expect(form.querySelector('button').textContent).toContain('Принять заказ');
 
         applyOnlineState(page.document, false);
         expect(page.document.querySelectorAll('[data-order-accept-form]')).toHaveLength(0);

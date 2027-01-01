@@ -20,9 +20,9 @@ class InvalidOrderTransitionException extends DomainException
     public function render(Request $request): Response
     {
         if ($request->expectsJson() || $request->isJson() || $request->is('api/*')) {
-            return response()->json(['message' => $this->getMessage()], 409);
+            return response()->json(['message' => __('Невозможный переход статуса заказа.')], 409);
         }
 
-        return response($this->getMessage(), 409);
+        return response(__('Невозможный переход статуса заказа.'), 409);
     }
 }

@@ -128,14 +128,21 @@ class ActiveOrderPageTest extends TestCase
 
     public function test_all_assigned_active_statuses_are_rendered_on_the_page(): void
     {
-        $states = [
+        $statuses = [
             'newOrder' => 'new',
             'accepted' => 'accepted',
             'arrived' => 'arrived',
             'inProgress' => 'in_progress',
         ];
 
-        foreach ($states as $state => $expected) {
+        $russian = [
+            'new' => 'Новый',
+            'accepted' => 'Принят',
+            'arrived' => 'Водитель прибыл',
+            'in_progress' => 'Поездка идёт',
+        ];
+
+        foreach ($statuses as $state => $expected) {
             $client = User::factory()->client()->create();
             $driver = User::factory()->driver()->create(['is_online' => true]);
 
@@ -149,7 +156,7 @@ class ActiveOrderPageTest extends TestCase
                 ->get('/driver/orders/active')
                 ->assertOk()
                 ->assertSee('data-order-status="'.$expected.'"', false)
-                ->assertSee($expected);
+                ->assertSee($russian[$expected]);
         }
     }
 

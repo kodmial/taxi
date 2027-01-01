@@ -1410,7 +1410,7 @@ export function createAddressController(form, options = {}) {
             }
 
             showError('');
-            showFeedback(options.successMessage ?? 'Order created.', 'success');
+            showFeedback(options.successMessage ?? 'Заказ создан.', 'success');
             options.onSuccess?.(payload, validation.result);
 
             try {
