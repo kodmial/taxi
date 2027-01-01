@@ -356,15 +356,104 @@ async function getGeoState(page: Page): Promise<any> {
     return page.evaluate(() => (window as any).__testGeo.getState());
 }
 
-async function markerCoordinates(page: Page, markerId: string): Promise<number[] | null> {
+async function markerState(page: Page, markerId: string): Promise<{
+    id: string | null;
+    coords: number[] | null;
+    hintContent: string | null;
+    markerIds: string[];
+    locationMarkerCount: number;
+}> {
     return page.evaluate((id) => {
         const element = document.querySelector('[data-taxi-map]');
         const controller = (element as any)?.__taxiMapController;
         const marker = controller?.getMarker?.(id);
         const coords = marker?.placemark?.geometry?.getCoordinates?.();
+        const properties = marker?.placemark?.properties;
+        let hintContent: string | null = null;
 
-        return Array.isArray(coords) ? [Number(coords[0]), Number(coords[1])] : null;
+        if (properties) {
+            if (typeof properties.get === 'function') {
+                hintContent = properties.get('hintContent') ?? null;
+            } else if (properties.data && typeof properties.data === 'object') {
+                hintContent = properties.data.hintContent ?? null;
+            } else if (properties.hintContent !== undefined) {
+                hintContent = properties.hintContent;
+            }
+        }
+
+        const markers = typeof controller?.getMarkers === 'function'
+            ? controller.getMarkers()
+            : [];
+
+        return {
+            id: marker?.id ?? null,
+            coords: Array.isArray(coords) ? [Number(coords[0]), Number(coords[1])] : null,
+            hintContent: typeof hintContent === 'string' ? hintContent : null,
+            markerIds: markers
+                .map((entry: any) => entry?.id)
+                .filter((value: unknown): value is string => typeof value === 'string')
+                .sort(),
+            locationMarkerCount: markers.filter((entry: any) => entry?.id === id).length,
+        };
     }, markerId);
+}
+
+async function markerCoordinates(page: Page, markerId: string): Promise<number[] | null> {
+    return (await markerState(page, markerId)).coords;
+}
+
+async function readCsrfToken(page: Page): Promise<string | null> {
+    return page.locator('meta[name="csrf-token"]').getAttribute('content');
+}
+
+async function waitForActiveWatch(page: Page): Promise<void> {
+    await expect.poll(() => page.evaluate(() => (window as any).__testGeo?.getState?.()?.activeWatch === true)).toBe(true);
+}
+
+function captureLocationPuts(page: Page): Array<{
+    headers: Record<string, string>;
+    body: any;
+    at: number;
+}> {
+    const requests: Array<{ headers: Record<string, string>; body: any; at: number }> = [];
+
+    page.on('request', (request) => {
+        if (request.method() !== 'PUT') {
+            return;
+        }
+
+        let pathname = '';
+
+        try {
+            pathname = new URL(request.url()).pathname;
+        } catch {
+            return;
+        }
+
+        if (pathname !== '/api/location') {
+            return;
+        }
+
+        let body: any = null;
+
+        try {
+            body = request.postDataJSON();
+        } catch {
+            body = null;
+        }
+
+        requests.push({
+            headers: request.headers(),
+            body,
+            at: Date.now(),
+        });
+    });
+
+    return requests;
+}
+
+function csrfHeader(headers: Record<string, string>): string | undefined {
+    return headers['x-csrf-token'] ?? headers['X-CSRF-TOKEN'];
 }
 
 async function latestMapState(page: Page): Promise<any> {
@@ -409,9 +498,37 @@ test('client location updates marker, recenters after pan and zoom, handles erro
     expect(await emitWatchPosition(page, 55.761111, 37.641111)).toBe(true);
     const savedLocationResponse = await firstSavedLocation;
     expect(savedLocationResponse.ok()).toBe(true);
-    await expect.poll(() => markerCoordinates(page, 'user-location')).toEqual([55.761111, 37.641111]);
+    const csrfToken = await readCsrfToken(page);
+    expect(csrfToken).toBeTruthy();
+    expect(csrfHeader(savedLocationResponse.request().headers())).toBe(csrfToken);
+    expect(savedLocationResponse.request().postDataJSON()).toEqual({
+        latitude: 55.761111,
+        longitude: 37.641111,
+    });
+    await expect.poll(() => markerState(page, 'user-location')).toEqual({
+        id: 'user-location',
+        coords: [55.761111, 37.641111],
+        hintContent: 'Вы здесь',
+        markerIds: ['address-pickup', 'user-location'],
+        locationMarkerCount: 1,
+    });
     const afterWatch = await latestMapState(page);
     expect(afterWatch.setCenterCalls.at(-1)?.coords).toEqual([55.761111, 37.641111]);
+
+    const locationError = page.locator('[data-location-error]').first();
+    expect(await emitWatchError(page, 1)).toBe(true);
+    await expect(locationError).toBeVisible();
+    await expect(locationError).toHaveAttribute('role', 'alert');
+    await expect(locationError).toHaveText(LOCATION_ERROR_MESSAGES[1]);
+    await expect.poll(() => markerState(page, 'user-location')).toEqual({
+        id: 'user-location',
+        coords: [55.761111, 37.641111],
+        hintContent: 'Вы здесь',
+        markerIds: ['address-pickup', 'user-location'],
+        locationMarkerCount: 1,
+    });
+    const afterDenied = await latestMapState(page);
+    expect(afterDenied.center).toEqual([55.761111, 37.641111]);
 
     await page.evaluate(() => {
         const map = (window as any).__test.maps.at(-1);
@@ -436,8 +553,6 @@ test('client location updates marker, recenters after pan and zoom, handles erro
         coords: [55.771234, 37.651234],
         zoom: 17,
     });
-
-    const locationError = page.locator('[data-location-error]').first();
 
     for (const [code, message] of Object.entries(LOCATION_ERROR_MESSAGES)) {
         await setCurrentOutcome(page, { type: 'error', code: Number(code) });
@@ -495,6 +610,115 @@ test('client location updates marker, recenters after pan and zoom, handles erro
         watchPositionCalls: 0,
         getCurrentPositionCalls: 0,
     });
+    expect(pageErrors).toEqual([]);
+});
+
+test('client location throttles rapid updates, coalesces latest coordinates and keeps CSRF/body valid', async ({ context, page }) => {
+    await installGeolocationStub(context);
+    await installYmapsStub(context);
+    await guardExternalRequests(context);
+    const pageErrors = trackPageErrors(page);
+    const loginResponse = await login(page, KEY_BASE_URL, 'client-geo@example.test', '/client');
+    assertSecurityHeaders(loginResponse);
+
+    await expect(page.locator('[data-client-home]')).toBeVisible();
+    await waitForMap(page);
+    await waitForActiveWatch(page);
+    const csrfToken = await readCsrfToken(page);
+    expect(csrfToken).toBeTruthy();
+    const locationRequests = captureLocationPuts(page);
+
+    const firstSaved = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+
+        return url.pathname === '/api/location' && response.request().method() === 'PUT';
+    });
+    expect(await emitWatchPosition(page, 55.731111, 37.631111)).toBe(true);
+    const firstResponse = await firstSaved;
+    expect(firstResponse.ok()).toBe(true);
+    expect(csrfHeader(firstResponse.request().headers())).toBe(csrfToken);
+    expect(firstResponse.request().postDataJSON()).toEqual({
+        latitude: 55.731111,
+        longitude: 37.631111,
+    });
+    await expect.poll(() => markerState(page, 'user-location')).toEqual({
+        id: 'user-location',
+        coords: [55.731111, 37.631111],
+        hintContent: 'Вы здесь',
+        markerIds: ['address-pickup', 'user-location'],
+        locationMarkerCount: 1,
+    });
+
+    const secondSaved = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+
+        return url.pathname === '/api/location' && response.request().method() === 'PUT';
+    }, { timeout: 10000 });
+
+    expect(await emitWatchPosition(page, 55.732222, 37.632222)).toBe(true);
+    expect(await emitWatchPosition(page, 55.733333, 37.633333)).toBe(true);
+    await expect.poll(() => markerState(page, 'user-location')).toEqual({
+        id: 'user-location',
+        coords: [55.733333, 37.633333],
+        hintContent: 'Вы здесь',
+        markerIds: ['address-pickup', 'user-location'],
+        locationMarkerCount: 1,
+    });
+
+    await page.waitForTimeout(400);
+    expect(locationRequests).toHaveLength(1);
+
+    const secondResponse = await secondSaved;
+    expect(secondResponse.ok()).toBe(true);
+    expect(csrfHeader(secondResponse.request().headers())).toBe(csrfToken);
+    expect(secondResponse.request().postDataJSON()).toEqual({
+        latitude: 55.733333,
+        longitude: 37.633333,
+    });
+    expect(locationRequests).toHaveLength(2);
+    expect(locationRequests[1]!.at - locationRequests[0]!.at).toBeGreaterThanOrEqual(4000);
+    await expect.poll(() => markerState(page, 'user-location')).toEqual({
+        id: 'user-location',
+        coords: [55.733333, 37.633333],
+        hintContent: 'Вы здесь',
+        markerIds: ['address-pickup', 'user-location'],
+        locationMarkerCount: 1,
+    });
+    expect(pageErrors).toEqual([]);
+});
+
+test('client real browser geolocation permission shows marker, centers and saves location with CSRF', async ({ context, page }) => {
+    await installYmapsStub(context);
+    await guardExternalRequests(context);
+    const origin = new URL(KEY_BASE_URL).origin;
+    const latitude = 55.741111;
+    const longitude = 37.621111;
+    await context.grantPermissions(['geolocation'], { origin });
+    await context.setGeolocation({ latitude, longitude });
+    const pageErrors = trackPageErrors(page);
+    const locationRequests = captureLocationPuts(page);
+    const loginResponse = await login(page, KEY_BASE_URL, 'client-geo@example.test', '/client');
+    assertSecurityHeaders(loginResponse);
+
+    await expect(page.locator('[data-client-home]')).toBeVisible();
+    await waitForMap(page);
+    const csrfToken = await readCsrfToken(page);
+    expect(csrfToken).toBeTruthy();
+
+    await expect.poll(() => locationRequests.length, { timeout: 15000 }).toBeGreaterThan(0);
+    await expect.poll(() => markerState(page, 'user-location'), { timeout: 15000 }).toEqual({
+        id: 'user-location',
+        coords: [latitude, longitude],
+        hintContent: 'Вы здесь',
+        markerIds: ['address-pickup', 'user-location'],
+        locationMarkerCount: 1,
+    });
+    const savedRequest = locationRequests[0]!;
+    expect(csrfHeader(savedRequest.headers)).toBe(csrfToken);
+    expect(savedRequest.body).toEqual({ latitude, longitude });
+    const mapState = await latestMapState(page);
+    expect(mapState.center).toEqual([latitude, longitude]);
+    expect(mapState.setCenterCalls.at(-1)?.coords).toEqual([latitude, longitude]);
     expect(pageErrors).toEqual([]);
 });
 

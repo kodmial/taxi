@@ -1124,12 +1124,18 @@ export function createAddressController(form, options = {}) {
         }
 
         if (!result.ok) {
-            // Keep valid coordinates; do not zero them on geocoding failure.
-            // Clear only the text address; the normalized lat/lng from the map click
-            // remain in the field state so they are not lost.
-            fields[field].address = '';
-            showFieldError(field, result.error || GEOCODER_ERROR_MESSAGE);
-            showError(result.error || GEOCODER_ERROR_MESSAGE);
+            const state = fields[field];
+            const message = result.error || GEOCODER_ERROR_MESSAGE;
+
+            // Keep the normalized coordinates from the map click, clear only the
+            // text address, and show the geocoding error so valid coordinates are not lost.
+            state.address = '';
+            state.lat = normalized.lat;
+            state.lng = normalized.lng;
+            state.manual = false;
+            state.source = 'map';
+            showFieldError(field, message);
+            showError(message);
 
             return result;
         }
