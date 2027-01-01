@@ -37,6 +37,15 @@
     }
 
     $status = $order->status->value;
+    $statusRussian = match ($status) {
+        'new' => 'Новый',
+        'accepted' => 'Принят',
+        'arrived' => 'Водитель прибыл',
+        'in_progress' => 'Поездка идёт',
+        'completed' => 'Завершён',
+        'cancelled' => 'Отменён',
+        default => $status,
+    };
     $canCancel = $canCancel ?? (
         $order->status instanceof \App\Enums\OrderStatus
         && $order->status->isActive()
@@ -106,7 +115,7 @@
                         <span
                             class="shrink-0 rounded-full bg-taxi-yellow-soft px-3 py-1 text-xs font-semibold text-taxi-ink"
                             data-order-status="{{ $status }}"
-                        >{{ $status }}</span>
+                        >{{ $statusRussian }}</span>
                     </div>
 
                     <p class="text-sm text-taxi-danger" data-location-error role="alert" hidden></p>

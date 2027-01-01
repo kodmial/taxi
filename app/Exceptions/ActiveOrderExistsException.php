@@ -10,12 +10,12 @@ class ActiveOrderExistsException extends DomainException
 {
     public static function forClient(int|string $clientId): self
     {
-        return new self("Client [{$clientId}] already has an active order.");
+        return new self(__('Client already has an active order.'));
     }
 
     public static function forDriver(int|string $driverId): self
     {
-        return new self("Driver [{$driverId}] already has an active order.");
+        return new self(__('Driver already has an active order.'));
     }
 
     /**
@@ -24,9 +24,9 @@ class ActiveOrderExistsException extends DomainException
     public function render(Request $request): Response
     {
         if ($request->expectsJson() || $request->is('api/*')) {
-            return response()->json(['message' => $this->getMessage()], 409);
+            return response()->json(['message' => __('Client already has an active order.')], 409);
         }
 
-        return response($this->getMessage(), 409);
+        return response(__('Client already has an active order.'), 409);
     }
 }

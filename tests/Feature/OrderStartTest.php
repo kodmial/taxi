@@ -66,7 +66,7 @@ class OrderStartTest extends TestCase
             ->post("/driver/orders/{$order->id}/start")
             ->assertStatus(302)
             ->assertRedirect('/driver/orders/active')
-            ->assertSessionHas('success', 'Trip started.');
+            ->assertSessionHas('success', 'Поездка начата.');
 
         $this->assertSame(OrderStatus::InProgress, $order->fresh()->status);
     }
@@ -177,10 +177,7 @@ class OrderStartTest extends TestCase
                 ->postEmptyJson("/driver/orders/{$order->id}/start")
                 ->assertStatus(409)
                 ->assertHeader('Content-Type', 'application/json')
-                ->assertJsonPath(
-                    'message',
-                    "Order status cannot transition from '{$status->value}' to 'in_progress'.",
-                );
+                ->assertJsonPath('message', 'Невозможный переход статуса заказа.');
 
             $this->assertSame($before, $this->orderRow($order));
         }
@@ -198,7 +195,7 @@ class OrderStartTest extends TestCase
         $this->actingAs($driver)
             ->postEmptyJson("/driver/orders/{$order->id}/start")
             ->assertStatus(409)
-            ->assertJsonPath('message', "Order status cannot transition from 'in_progress' to 'in_progress'.");
+            ->assertJsonPath('message', 'Невозможный переход статуса заказа.');
 
         $this->assertSame($afterFirst, $this->orderRow($order));
     }

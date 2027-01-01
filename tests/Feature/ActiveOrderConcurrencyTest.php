@@ -58,7 +58,7 @@ class ActiveOrderConcurrencyTest extends TestCase
             null,
             $client->id,
             null,
-            'Client',
+            'У клиента уже есть активный заказ.',
         );
     }
 
@@ -73,7 +73,7 @@ class ActiveOrderConcurrencyTest extends TestCase
             $driver->id,
             $secondClient->id,
             $driver->id,
-            'Driver',
+            'У водителя уже есть активный заказ.',
         );
     }
 

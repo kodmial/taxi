@@ -56,7 +56,7 @@ class ProfileController extends Controller
         $user = $request->user();
 
         if ($user->driverProfile()->exists()) {
-            return $this->conflict('Driver profile already exists.');
+            return $this->conflict(__('Driver profile already exists.'));
         }
 
         $validated = $this->validatePayload($request);
@@ -64,10 +64,10 @@ class ProfileController extends Controller
         try {
             $profile = $user->driverProfile()->create($validated);
         } catch (UniqueConstraintViolationException) {
-            return $this->conflict('Driver profile already exists.');
+            return $this->conflict(__('Driver profile already exists.'));
         }
 
-        return $this->successResponse($request, $profile, 'Driver profile created.');
+        return $this->successResponse($request, $profile, __('Driver profile created.'));
     }
 
     /**
@@ -78,13 +78,13 @@ class ProfileController extends Controller
         $profile = $request->user()->driverProfile()->first();
 
         if (! $profile instanceof DriverProfile) {
-            return $this->conflict('Driver profile does not exist.');
+            return $this->conflict(__('Driver profile does not exist.'));
         }
 
         $validated = $this->validatePayload($request);
         $profile->update($validated);
 
-        return $this->successResponse($request, $profile->refresh(), 'Driver profile updated.');
+        return $this->successResponse($request, $profile->refresh(), __('Driver profile updated.'));
     }
 
     /**
@@ -162,7 +162,7 @@ class ProfileController extends Controller
      */
     private function conflict(string $message): JsonResponse
     {
-        return response()->json(['message' => $message], 409);
+        return response()->json(['message' => __($message)], 409);
     }
 
     /**

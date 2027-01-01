@@ -341,7 +341,7 @@ class OrderCreationTest extends TestCase
                 ->assertStatus(409)
                 ->assertHeader('Content-Type', 'application/json')
                 ->assertJsonStructure(['message'])
-                ->assertJsonPath('message', "Client [{$client->id}] already has an active order.");
+                ->assertJsonPath('message', 'У клиента уже есть активный заказ.');
 
             $this->assertSame(1, Order::query()->where('client_id', $client->id)->count());
         }
@@ -385,7 +385,7 @@ class OrderCreationTest extends TestCase
             ->assertStatus(409)
             ->assertHeader('Content-Type', 'application/json')
             ->assertJsonStructure(['message'])
-            ->assertJsonPath('message', "Client [{$client->id}] already has an active order.");
+            ->assertJsonPath('message', 'У клиента уже есть активный заказ.');
     }
 
     public function test_database_unique_constraint_is_properly_handled_via_store(): void
@@ -406,7 +406,7 @@ class OrderCreationTest extends TestCase
             ->assertStatus(409)
             ->assertHeader('Content-Type', 'application/json')
             ->assertJsonStructure(['message'])
-            ->assertJsonPath('message', "Client [{$client->id}] already has an active order.");
+            ->assertJsonPath('message', 'У клиента уже есть активный заказ.');
     }
 
     public function test_html_response_409_on_active_order_conflict(): void
@@ -425,6 +425,6 @@ class OrderCreationTest extends TestCase
                 'Accept' => 'text/html',
             ])
             ->assertStatus(409)
-            ->assertSee('Client ['.$client->id.'] already has an active order.');
+            ->assertJsonPath('message', 'У клиента уже есть активный заказ.');
     }
 }

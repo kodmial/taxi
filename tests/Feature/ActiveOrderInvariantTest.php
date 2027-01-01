@@ -66,7 +66,7 @@ class ActiveOrderInvariantTest extends TestCase
                         'driver_id' => null,
                         'status' => $newStatus,
                     ]),
-                    'Client'
+                    'У клиента уже есть активный заказ.'
                 );
 
                 $this->assertSame(1, Order::query()->activeForClient($client->id)->count());
@@ -94,7 +94,7 @@ class ActiveOrderInvariantTest extends TestCase
                         'driver_id' => $driver->id,
                         'status' => $newStatus,
                     ]),
-                    'Driver'
+                    'У водителя уже есть активный заказ.'
                 );
 
                 $this->assertSame(1, Order::query()->activeForDriver($driver->id)->count());
@@ -146,7 +146,7 @@ class ActiveOrderInvariantTest extends TestCase
                 'driver_id' => $busyDriver->id,
                 'status' => OrderStatus::Accepted,
             ]),
-            'Driver'
+            'У водителя уже есть активный заказ.'
         );
 
         $waiting->refresh();
@@ -220,7 +220,7 @@ class ActiveOrderInvariantTest extends TestCase
                     'driver_id' => User::factory()->driver()->create()->id,
                     'status' => OrderStatus::Accepted,
                 ]),
-                'Client'
+                'У клиента уже есть активный заказ.'
             );
 
             $this->assertActiveOrderConflict(
@@ -228,7 +228,7 @@ class ActiveOrderInvariantTest extends TestCase
                     'driver_id' => $driver->id,
                     'status' => OrderStatus::Arrived,
                 ]),
-                'Driver'
+                'У водителя уже есть активный заказ.'
             );
         }
 
@@ -248,7 +248,7 @@ class ActiveOrderInvariantTest extends TestCase
                 'driver_id' => null,
                 'status' => OrderStatus::New,
             ])),
-            'Client'
+            'У клиента уже есть активный заказ.'
         );
 
         $driver = User::factory()->driver()->create();
@@ -266,7 +266,7 @@ class ActiveOrderInvariantTest extends TestCase
                 'driver_id' => $driver->id,
                 'status' => OrderStatus::Arrived,
             ])),
-            'Driver'
+            'У водителя уже есть активный заказ.'
         );
     }
 
@@ -323,11 +323,11 @@ class ActiveOrderInvariantTest extends TestCase
 
         $this->getJson('/_test/active-order-conflict')
             ->assertStatus(409)
-            ->assertExactJson(['message' => 'Client [42] already has an active order.']);
+            ->assertExactJson(['message' => 'У клиента уже есть активный заказ.']);
 
         $this->get('/_test/active-order-conflict')
             ->assertStatus(409)
-            ->assertSee('Client [42] already has an active order.');
+            ->assertSee('У клиента уже есть активный заказ.');
     }
 
     /**

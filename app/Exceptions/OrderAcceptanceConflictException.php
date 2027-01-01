@@ -10,12 +10,12 @@ class OrderAcceptanceConflictException extends DomainException
 {
     public static function offline(): self
     {
-        return new self('Driver must be online to accept an order.');
+        return new self(__('Driver must be online to accept an order.'));
     }
 
     public static function unavailable(): self
     {
-        return new self('Order is not available for acceptance.');
+        return new self(__('Order is not available for acceptance.'));
     }
 
     /**
@@ -24,9 +24,9 @@ class OrderAcceptanceConflictException extends DomainException
     public function render(Request $request): Response
     {
         if ($request->expectsJson() || $request->is('api/*')) {
-            return response()->json(['message' => $this->getMessage()], 409);
+            return response()->json(['message' => __('Driver must be online to accept an order.')], 409);
         }
 
-        return response($this->getMessage(), 409);
+        return response(__('Driver must be online to accept an order.'), 409);
     }
 }

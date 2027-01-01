@@ -550,7 +550,7 @@ describe('order markers and panel rendering', () => {
 
         renderOrderPanel(page.panel, fullOrder());
 
-        expect(page.status.textContent).toBe('accepted');
+        expect(page.status.textContent).toBe('Принят');
         expect(page.status.getAttribute('data-order-status')).toBe('accepted');
         expect(page.driver.hidden).toBe(false);
         expect(page.driverName.textContent).toBe('Ivan Driver');
@@ -575,7 +575,7 @@ describe('order markers and panel rendering', () => {
 
         renderOrderPanel(page.panel, fullOrder({ status: 'arrived' }));
 
-        expect(page.status.textContent).toBe('arrived');
+        expect(page.status.textContent).toBe('Водитель прибыл');
         expect(page.arriveForm.hidden).toBe(true);
         expect(page.startForm.hidden).toBe(false);
         expect(page.startButton.disabled).toBe(false);
@@ -586,7 +586,7 @@ describe('order markers and panel rendering', () => {
 
         renderOrderPanel(page.panel, fullOrder({ status: 'in_progress' }));
 
-        expect(page.status.textContent).toBe('in_progress');
+        expect(page.status.textContent).toBe('Поездка идёт');
         expect(page.startForm.hidden).toBe(true);
         expect(page.startButton.disabled).toBe(true);
         expect(page.completeForm.hidden).toBe(false);
@@ -711,7 +711,7 @@ describe('order polling lifecycle', () => {
         await scheduler.runNext();
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(page.status.textContent).toBe('new');
+        expect(page.status.textContent).toBe('Новый');
         expect(page.driver.hidden).toBe(true);
         expect(page.vehicle.hidden).toBe(true);
         expect(controller.markers.has(ORDER_MARKER_DRIVER_ID)).toBe(true);
@@ -722,7 +722,7 @@ describe('order polling lifecycle', () => {
         await scheduler.runNext();
 
         expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(page.status.textContent).toBe('accepted');
+        expect(page.status.textContent).toBe('Принят');
         expect(page.driver.hidden).toBe(false);
         expect(page.driverName.textContent).toBe('Ivan Driver');
         expect(page.vehicle.hidden).toBe(false);
@@ -743,7 +743,7 @@ describe('order polling lifecycle', () => {
         poller.start();
         await scheduler.runNext();
 
-        expect(page.status.textContent).toBe('accepted');
+        expect(page.status.textContent).toBe('Принят');
         expect(page.details.hidden).toBe(false);
         expect(page.cancelForm.hidden).toBe(false);
         expect(page.orderPanel.getAttribute('data-order-state')).toBe('active');
@@ -980,7 +980,7 @@ describe('order polling lifecycle', () => {
             expect(page.panel.getAttribute('data-order-poll-state')).toBe('retrying');
             expect(scheduler.pendingDelays()).toEqual([expectedDelay]);
             expect(controller.markers.has(ORDER_MARKER_DRIVER_ID)).toBe(true);
-            expect(page.status.textContent).toBe('accepted');
+            expect(page.status.textContent).toBe('Принят');
         }
 
         expect(errors).toHaveLength(6);
@@ -991,7 +991,7 @@ describe('order polling lifecycle', () => {
 
         expect(page.error.hidden).toBe(true);
         expect(page.error.textContent).toBe('');
-        expect(page.status.textContent).toBe('arrived');
+        expect(page.status.textContent).toBe('Водитель прибыл');
         expect(page.panel.getAttribute('data-order-poll-state')).toBe('active');
         expect(scheduler.pendingDelays()).toEqual([ORDER_POLL_INTERVAL_MS]);
         expect(fetchMock).toHaveBeenCalledTimes(8);
@@ -1019,7 +1019,7 @@ describe('order polling lifecycle', () => {
 
         await scheduler.runNext();
         expect(page.error.hidden).toBe(true);
-        expect(page.status.textContent).toBe('accepted');
+        expect(page.status.textContent).toBe('Принят');
         expect(scheduler.pendingDelays()).toEqual([ORDER_POLL_INTERVAL_MS]);
     });
 
@@ -1031,7 +1031,7 @@ describe('order polling lifecycle', () => {
         poller.start();
         await scheduler.runNext();
 
-        expect(page.status.textContent).toBe('completed');
+        expect(page.status.textContent).toBe('Завершён');
         expect(poller.isRunning()).toBe(false);
         expect(poller.getState()).toBe('stopped');
         expect(scheduler.pendingCount()).toBe(0);
@@ -1148,7 +1148,7 @@ describe('order polling initialization', () => {
         await scheduler.runNext();
 
         expect(fetchMock).toHaveBeenCalledWith('/api/custom-active', expect.any(Object));
-        expect(page.status.textContent).toBe('accepted');
+        expect(page.status.textContent).toBe('Принят');
         expect(poller.getSettings().endpoint).toBe('/api/custom-active');
         poller.stop();
     });
@@ -1179,7 +1179,7 @@ describe('order polling initialization', () => {
 
         expect(location.assign).toHaveBeenCalledWith('/driver/orders/active');
         expect(updates).toHaveLength(1);
-        expect(page.status.textContent).toBe('accepted');
+        expect(page.status.textContent).toBe('Принят');
         poller.stop();
     });
 
@@ -1206,7 +1206,7 @@ describe('order polling initialization', () => {
         await scheduler.runNext();
 
         expect(location.assign).toHaveBeenCalledWith('/client/orders/active');
-        expect(page.status.textContent).toBe('accepted');
+        expect(page.status.textContent).toBe('Принят');
         poller.stop();
     });
 
@@ -1345,7 +1345,7 @@ describe('driver active order page polling', () => {
 
         await scheduler.runNext();
 
-        expect(page.status.textContent).toBe('accepted');
+        expect(page.status.textContent).toBe('Принят');
         expect(page.pickup.textContent).toBe('Pickup A');
         expect(page.destination.textContent).toBe('Destination A');
         expect(controller.markers.get(ORDER_MARKER_CLIENT_ID).coords).toEqual([55.7, 37.6]);
@@ -1354,7 +1354,7 @@ describe('driver active order page polling', () => {
 
         await scheduler.runNext();
 
-        expect(page.status.textContent).toBe('arrived');
+        expect(page.status.textContent).toBe('Водитель прибыл');
         expect(page.pickup.textContent).toBe('Pickup B');
         expect(page.destination.textContent).toBe('Destination B');
         expect(controller.markers.get(ORDER_MARKER_CLIENT_ID).coords).toEqual([55.71, 37.61]);
@@ -1481,7 +1481,7 @@ describe('driver active order page polling', () => {
         await scheduler.runNext();
 
         expect(page.error.hidden).toBe(true);
-        expect(page.status.textContent).toBe('in_progress');
+        expect(page.status.textContent).toBe('Поездка идёт');
         expect(controller.markers.get(ORDER_MARKER_CLIENT_ID).coords).toEqual([55.72, 37.62]);
         expect(poller.isRunning()).toBe(true);
         expect(location.assign).not.toHaveBeenCalled();
@@ -1562,7 +1562,7 @@ describe('client active order page polling', () => {
 
         await scheduler.runNext();
 
-        expect(page.status.textContent).toBe('new');
+        expect(page.status.textContent).toBe('Новый');
         expect(page.driver.hidden).toBe(true);
         expect(page.vehicle.hidden).toBe(true);
         expect(controller.markers.has(ORDER_MARKER_DRIVER_ID)).toBe(false);
@@ -1571,7 +1571,7 @@ describe('client active order page polling', () => {
 
         await scheduler.runNext();
 
-        expect(page.status.textContent).toBe('accepted');
+        expect(page.status.textContent).toBe('Принят');
         expect(page.driver.hidden).toBe(false);
         expect(page.driverName.textContent).toBe('Ivan Driver');
         expect(page.vehicle.hidden).toBe(false);
@@ -1586,7 +1586,7 @@ describe('client active order page polling', () => {
 
         await scheduler.runNext();
 
-        expect(page.status.textContent).toBe('arrived');
+        expect(page.status.textContent).toBe('Водитель прибыл');
         expect(controller.markers.get(ORDER_MARKER_DRIVER_ID).coords).toEqual([55.761, 37.621]);
         expect(location.assign).not.toHaveBeenCalled();
         expect(poller.isRunning()).toBe(true);
@@ -1610,7 +1610,7 @@ describe('client active order page polling', () => {
 
             await scheduler.runNext();
             expect(controller.markers.size).toBe(1);
-            expect(page.status.textContent).toBe('accepted');
+            expect(page.status.textContent).toBe('Принят');
             expect(location.assign).not.toHaveBeenCalled();
 
             await scheduler.runNext();
@@ -1701,7 +1701,7 @@ describe('client active order page polling', () => {
         await scheduler.runNext();
 
         expect(page.error.hidden).toBe(true);
-        expect(page.status.textContent).toBe('in_progress');
+        expect(page.status.textContent).toBe('Поездка идёт');
         expect(controller.markers.get(ORDER_MARKER_DRIVER_ID).coords).toEqual([55.77, 37.63]);
         expect(poller.isRunning()).toBe(true);
         expect(location.assign).not.toHaveBeenCalled();

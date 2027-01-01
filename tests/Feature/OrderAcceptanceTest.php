@@ -168,7 +168,7 @@ class OrderAcceptanceTest extends TestCase
             ->assertStatus(409)
             ->assertHeader('Content-Type', 'application/json')
             ->assertJsonStructure(['message'])
-            ->assertJsonPath('message', 'Driver must be online to accept an order.');
+            ->assertJsonPath('message', 'Водитель должен быть онлайн, чтобы принять заказ.');
 
         $this->assertSame($before, $this->orderRow($order));
     }
@@ -194,7 +194,7 @@ class OrderAcceptanceTest extends TestCase
             $this->actingAs($driver)
                 ->postEmptyJson("/api/orders/{$target->id}/accept")
                 ->assertStatus(409)
-                ->assertJsonPath('message', "Driver [{$driver->id}] already has an active order.");
+                ->assertJsonPath('message', 'У клиента уже есть активный заказ.');
 
             $this->assertSame($before, $this->orderRow($target));
             $this->assertSame(1, Order::query()->activeForDriver($driver->id)->count());
@@ -230,7 +230,7 @@ class OrderAcceptanceTest extends TestCase
         $this->actingAs($driver)
             ->postEmptyJson("/api/orders/{$assignedToOther->id}/accept")
             ->assertStatus(409)
-            ->assertJsonPath('message', 'Order is not available for acceptance.');
+            ->assertJsonPath('message', 'Водитель должен быть онлайн, чтобы принять заказ.');
 
         $this->assertSame($beforeOther, $this->orderRow($assignedToOther));
 

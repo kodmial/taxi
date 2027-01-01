@@ -115,7 +115,7 @@ class OrderCompletionTest extends TestCase
             ->post("/driver/orders/{$order->id}/complete")
             ->assertStatus(302)
             ->assertRedirect('/driver')
-            ->assertSessionHas('success', 'Trip completed.');
+            ->assertSessionHas('success', 'Завершённая поездка.');
 
         $this->assertSame(OrderStatus::Completed, $order->fresh()->status);
         $this->assertTrue((bool) $driver->fresh()->is_online);
@@ -243,10 +243,7 @@ class OrderCompletionTest extends TestCase
                 ->postEmptyJson("/driver/orders/{$order->id}/complete")
                 ->assertStatus(409)
                 ->assertHeader('Content-Type', 'application/json')
-                ->assertJsonPath(
-                    'message',
-                    "Order status cannot transition from '{$status->value}' to 'completed'.",
-                );
+                ->assertJsonPath('message', 'Невозможный переход статуса заказа.');
 
             $this->assertSame($before, $this->orderRow($order));
             $this->assertSame($driverBefore, $this->userRow($driver));
@@ -266,7 +263,7 @@ class OrderCompletionTest extends TestCase
             ->postEmptyJson("/driver/orders/{$order->id}/complete")
             ->assertStatus(409)
             ->assertHeader('Content-Type', 'application/json')
-            ->assertJsonPath('message', "Order status cannot transition from 'completed' to 'completed'.");
+            ->assertJsonPath('message', 'Невозможный переход статуса заказа.');
 
         $this->assertSame($afterFirst, $this->orderRow($order));
     }

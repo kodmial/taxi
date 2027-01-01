@@ -615,7 +615,7 @@ describe('address form controller', () => {
         expect(request.method).toBe('POST');
         expect(request.headers['X-CSRF-TOKEN']).toBe('csrf-token');
         expect(JSON.parse(request.body)).toEqual(result.result);
-        expect(harness.feedback.textContent).toBe('Order created.');
+        expect(harness.feedback.textContent).toBe('Заказ создан.');
 
         controller.destroy();
         geo.stopGeolocationWatch();

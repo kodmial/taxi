@@ -18,7 +18,7 @@ class IncompleteDriverProfileException extends DomainException
      */
     public static function forOnline(): self
     {
-        return new self('Your vehicle profile is incomplete. Fill in the car model, color, and number before going online.');
+        return new self('Ваш профиль водителя неполный. Заполните модель автомобиля, цвет и номер.');
     }
 
     /**
@@ -26,7 +26,7 @@ class IncompleteDriverProfileException extends DomainException
      */
     public static function forAcceptance(): self
     {
-        return new self('Your vehicle profile is incomplete. Fill in the car model, color, and number before accepting an order.');
+        return new self('Ваш профиль водителя неполный. Заполните модель автомобиля, цвет и номер.');
     }
 
     /**
@@ -36,11 +36,11 @@ class IncompleteDriverProfileException extends DomainException
     {
         if ($request->expectsJson() || $request->is('api/*')) {
             return response()->json([
-                'message' => $this->getMessage(),
+                'message' => __('Ваш профиль водителя неполный. Заполните модель автомобиля, цвет и номер.'),
                 'code' => self::CODE,
             ], 409);
         }
 
-        return response($this->getMessage(), 409);
+        return response(__('Ваш профиль водителя неполный. Заполните модель автомобиля, цвет и номер.'), 409);
     }
 }

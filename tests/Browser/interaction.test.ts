@@ -856,7 +856,7 @@ test('client creates an order, redirects to active order and home redirect resto
     await expect(page.locator('[data-order-panel]')).toHaveAttribute('data-order-state', 'active');
     await expect(page.locator('[data-order-panel]')).toHaveAttribute('data-order-id', String(createdOrder.id));
     await expect(page.locator('[data-order-status]')).toHaveAttribute('data-order-status', 'new');
-    await expect(page.locator('[data-order-status]')).toHaveText('new');
+    await expect(page.locator('[data-order-status]')).toHaveText('Новый');
     await expect(page.locator('[data-order-pickup-address]')).toHaveText('Тестовая улица, 1');
     await expect(page.locator('[data-order-destination-address]')).toHaveText('Тестовый проспект, 2');
     await waitForMap(page);
@@ -901,7 +901,7 @@ test('client creates an order, redirects to active order and home redirect resto
     assertSecurityHeaders(activeAfterHomeResponse);
     await expect(page).toHaveURL(absoluteUrl(KEY_BASE_URL, '/client/orders/active'));
     await expect(page.locator('[data-order-panel]')).toHaveAttribute('data-order-id', String(createdOrder.id));
-    await expect(page.locator('[data-order-status]')).toHaveText('new');
+    await expect(page.locator('[data-order-status]')).toHaveText('Новый');
     expect(pageErrors).toEqual([]);
 });
 
@@ -1012,7 +1012,7 @@ test('driver transitions accepted order through arrival, start and completion wi
     expect(orderId).toMatch(/^\d+$/);
     await expect(orderPanel).toHaveAttribute('data-order-state', 'active');
     await expect(page.locator('[data-order-status]')).toHaveAttribute('data-order-status', 'accepted');
-    await expect(page.locator('[data-order-status]')).toHaveText('accepted');
+    await expect(page.locator('[data-order-status]')).toHaveText('Принят');
     await waitForMap(page);
     await expect.poll(() => markerCoordinates(page, 'order-client')).toEqual([55.7501, 37.6001]);
     const acceptedMap = await latestMapState(page);
@@ -1048,7 +1048,7 @@ test('driver transitions accepted order through arrival, start and completion wi
     expect(arriveResponse.status()).toBe(200);
     expect(await arriveResponse.json()).toEqual({ status: 'arrived' });
     await expect(page.locator('[data-order-status]')).toHaveAttribute('data-order-status', 'arrived');
-    await expect(page.locator('[data-order-status]')).toHaveText('arrived');
+    await expect(page.locator('[data-order-status]')).toHaveText('Водитель прибыл');
     await expect(arriveForm).toBeHidden();
     await expect(arriveForm.locator('button[type="submit"]')).toBeDisabled();
 
@@ -1056,7 +1056,7 @@ test('driver transitions accepted order through arrival, start and completion wi
     expect(arrivedReload?.status()).toBe(200);
     assertSecurityHeaders(arrivedReload);
     await expect(page.locator('[data-order-status]')).toHaveAttribute('data-order-status', 'arrived');
-    await expect(page.locator('[data-order-status]')).toHaveText('arrived');
+    await expect(page.locator('[data-order-status]')).toHaveText('Водитель прибыл');
     await expect(page.locator('[data-order-arrive-form]')).toHaveCount(0);
     const startForm = page.locator('[data-order-start-form]');
     await expect(startForm).toBeVisible();
@@ -1074,7 +1074,7 @@ test('driver transitions accepted order through arrival, start and completion wi
     expect(startResponse.status()).toBe(200);
     expect(await startResponse.json()).toEqual({ status: 'in_progress' });
     await expect(page.locator('[data-order-status]')).toHaveAttribute('data-order-status', 'in_progress');
-    await expect(page.locator('[data-order-status]')).toHaveText('in_progress');
+    await expect(page.locator('[data-order-status]')).toHaveText('Поездка идёт');
     await expect(startForm).toBeHidden();
     await expect(startForm.locator('button[type="submit"]')).toBeDisabled();
     await expect(page.locator('[data-order-complete-form]')).toHaveCount(0);
@@ -1083,7 +1083,7 @@ test('driver transitions accepted order through arrival, start and completion wi
     expect(progressReload?.status()).toBe(200);
     assertSecurityHeaders(progressReload);
     await expect(page.locator('[data-order-status]')).toHaveAttribute('data-order-status', 'in_progress');
-    await expect(page.locator('[data-order-status]')).toHaveText('in_progress');
+    await expect(page.locator('[data-order-status]')).toHaveText('Поездка идёт');
     await expect(page.locator('[data-order-start-form]')).toHaveCount(0);
     const completeForm = page.locator('[data-order-complete-form]');
     await expect(completeForm).toBeVisible();

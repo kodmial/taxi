@@ -112,7 +112,7 @@ class AppServiceProvider extends ServiceProvider
 
         if ($request->is('api/*') || $request->expectsJson()) {
             return response()->json([
-                'message' => 'Too many requests. Please try again later.',
+                'message' => __('Too many requests. Please try again later.'),
             ], 429, $headers);
         }
 
@@ -124,7 +124,8 @@ class AppServiceProvider extends ServiceProvider
      */
     private function htmlTooManyRequests(): string
     {
-        return <<<'HTML'
+        $message = __("You have sent too many requests. Please wait a moment and try again.");
+        return <<<"HTML"
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -133,7 +134,7 @@ class AppServiceProvider extends ServiceProvider
 </head>
 <body>
     <h1>Too Many Requests</h1>
-    <p>You have sent too many requests. Please wait a moment and try again.</p>
+    <p>$message</p>
 </body>
 </html>
 HTML;

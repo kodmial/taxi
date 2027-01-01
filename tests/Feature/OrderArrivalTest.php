@@ -66,7 +66,7 @@ class OrderArrivalTest extends TestCase
             ->post("/driver/orders/{$order->id}/arrive")
             ->assertStatus(302)
             ->assertRedirect('/driver/orders/active')
-            ->assertSessionHas('success', 'Driver arrived.');
+            ->assertSessionHas('success', 'Водитель прибыл.');
 
         $this->assertSame(OrderStatus::Arrived, $order->fresh()->status);
     }
@@ -179,7 +179,7 @@ class OrderArrivalTest extends TestCase
                 ->assertHeader('Content-Type', 'application/json')
                 ->assertJsonPath(
                     'message',
-                    "Order status cannot transition from '{$status->value}' to 'arrived'.",
+                    'Невозможный переход статуса заказа.',
                 );
 
             $this->assertSame($before, $this->orderRow($order));
@@ -198,7 +198,7 @@ class OrderArrivalTest extends TestCase
         $this->actingAs($driver)
             ->postEmptyJson("/driver/orders/{$order->id}/arrive")
             ->assertStatus(409)
-            ->assertJsonPath('message', "Order status cannot transition from 'arrived' to 'arrived'.");
+            ->assertJsonPath('message', 'Невозможный переход статуса заказа.');
 
         $this->assertSame($afterFirst, $this->orderRow($order));
     }
